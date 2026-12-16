@@ -169,6 +169,9 @@ apply_wildkernels_prerequisite_config() {
   # NAMESPACES and requires SYSVIPC or POSIX_MQUEUE. IPv6 MASQUERADE is
   # nested under IP6_NF_NAT, which requires IPv6 iptables, conntrack, and
   # NETFILTER_ADVANCED. Materialize all parent symbols before feature checks.
+  set_wildkernels_config "$config_file" CONFIG_INET y
+  set_wildkernels_config "$config_file" CONFIG_IPV6 y
+  set_wildkernels_config "$config_file" CONFIG_NETFILTER y
   set_wildkernels_config "$config_file" CONFIG_NAMESPACES y
   set_wildkernels_config "$config_file" CONFIG_SYSVIPC y
   set_wildkernels_config "$config_file" CONFIG_POSIX_MQUEUE y
@@ -190,12 +193,16 @@ apply_wildkernels_config() {
   set_wildkernels_config "$config_file" CONFIG_TCP_CONG_ADVANCED y
   set_wildkernels_config "$config_file" CONFIG_TCP_CONG_BBR y
   set_wildkernels_config "$config_file" CONFIG_TCP_CONG_BBR3 y
-  set_wildkernels_config "$config_file" CONFIG_NET_SCH_CAKE m
-  set_wildkernels_config "$config_file" CONFIG_NET_SCH_PIE m
+  # Build these into vmlinux rather than modules: Android does not reliably
+  # package/load the optional modules for this device profile.
+  set_wildkernels_config "$config_file" CONFIG_NET_SCH_CAKE y
+  set_wildkernels_config "$config_file" CONFIG_NET_SCH_PIE y
   set_wildkernels_config "$config_file" CONFIG_IP_SET m
-  set_wildkernels_config "$config_file" CONFIG_IP6_NF_NAT m
+  set_wildkernels_config "$config_file" CONFIG_IP6_NF_NAT y
   set_wildkernels_config "$config_file" CONFIG_NETFILTER_XT_TARGET_HL m
-  set_wildkernels_config "$config_file" CONFIG_NTSYNC m
+  # NTSync must be built in; the current AnyKernel packaging does not ship
+  # this optional module into vendor_dlkm/system_dlkm.
+  set_wildkernels_config "$config_file" CONFIG_NTSYNC y
   set_wildkernels_config "$config_file" CONFIG_BBG y
   set_wildkernels_config "$config_file" CONFIG_OPLUS_SDP_900MA y
   set_wildkernels_config "$config_file" CONFIG_LTO_CLANG_THIN y
@@ -236,6 +243,18 @@ verify_wildkernels_config() {
   for key in CONFIG_TCP_CONG_ADVANCED CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE CONFIG_IP_SET CONFIG_IP6_NF_NAT CONFIG_NETFILTER_XT_TARGET_HL CONFIG_NTSYNC CONFIG_NAMESPACES CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL CONFIG_BBG CONFIG_OPLUS_SDP_900MA CONFIG_LTO_CLANG CONFIG_LTO_CLANG_THIN; do
     grep -qE "^${key}=(y|m)$" "$config_file" || {
       echo "::error::WildKernels feature config did not survive olddefconfig: $key"
+      return 1
+    }
+  done
+
+  # These are intentionally built-in, not merely present as modules. The
+  # explicit parent checks make a dependency-driven Kconfig downgrade fatal.
+  for key in CONFIG_INET CONFIG_IPV6 CONFIG_NETFILTER CONFIG_IP6_NF_IPTABLES \
+    CONFIG_NF_CONNTRACK CONFIG_NETFILTER_ADVANCED CONFIG_NET_SCH_CAKE \
+    CONFIG_NET_SCH_PIE CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE \
+    CONFIG_NTSYNC; do
+    grep -Fqx "${key}=y" "$config_file" || {
+      echo "::error::Required built-in WildKernels feature did not survive olddefconfig: $key"
       return 1
     }
   done
