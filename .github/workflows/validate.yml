@@ -75,7 +75,9 @@ jobs:
       - name: Apply pinned WildKernels patches and validate crDroid config
         env:
           INPUT_BUILD_PROFILE: "SM8550 | OnePlus Open | crDroid"
-          INPUT_ROOT_SOLUTIONS: "No root changes"
+          INPUT_ROOT_SOLUTIONS: |
+            No root changes
+            FinaSU + SUSFS + NoMount (experimental)
         run: bash scripts/check-upstream-integrations.sh
 
   lint:
