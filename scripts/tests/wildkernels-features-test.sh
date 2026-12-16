@@ -67,10 +67,10 @@ PY
   # Exercise the EAS/EM source guard with the target's expected registration
   # and scheduler hooks, without requiring a complete kernel source checkout.
   mkdir -p drivers/cpufreq drivers/opp kernel/sched
-  printf '%s\\n' '.register_em = cpufreq_register_em_with_opp,' > drivers/cpufreq/qcom-cpufreq-hw.c
-  printf '%s\\n' 'em_dev_register_perf_domain' > drivers/opp/of.c
-  printf '%s\\n' 'em_cpu_get' > kernel/sched/topology.c
-  printf '%s\\n' 'find_energy_efficient_cpu' > kernel/sched/fair.c
+  printf '%s\n' '.register_em = cpufreq_register_em_with_opp,' > drivers/cpufreq/qcom-cpufreq-hw.c
+  printf '%s\n' 'em_dev_register_perf_domain' > drivers/opp/of.c
+  printf '%s\n' 'em_cpu_get' > kernel/sched/topology.c
+  printf '%s\n' 'find_energy_efficient_cpu' > kernel/sched/fair.c
   verify_wildkernels_power_source
 )
 
