@@ -509,7 +509,10 @@ The integration pins `WildKernels/kernel_patches` and applies the Linux 5.15
 BBRv3/TCP PLB, NTSync, Unicode, IPv6 NAT, OPLUS SDP 900 mA, and Droidspaces
 GKI ABI backports. It enables BBR, BBRv3, CAKE, PIE, TTL/HL targets, IP sets,
 IPv6 NAT, NTSync, the Droidspaces GKI-safe namespace/network baseline, and
-thin LTO. Baseband Guard is pinned separately and registered as an LSM.
+thin LTO. Only the 5.15-compatible SYSVIPC ABI-padding patch is used. The
+separate POSIX message-queue padding patch targets 5.10 and older and expects a
+`user_struct.mq_bytes` field absent from this 5.15 tree, whose existing KABI
+reserve slots are preserved. Baseband Guard is pinned separately and registered as an LSM.
 Compatible memory, filesystem, scheduler, and wakeup optimizations are applied
 individually; a patch that does not match the exact crDroid source is skipped
 with a warning rather than partially applied.
