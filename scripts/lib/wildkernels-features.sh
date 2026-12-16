@@ -198,6 +198,10 @@ verify_wildkernels_config() {
   local config_file="$1"
   wildkernels_enabled || return 0
   local key
+  grep '^CONFIG_LSM="' "$config_file" | grep -q 'baseband_guard' || {
+    echo "::error::Baseband Guard is not registered in CONFIG_LSM."
+    return 1
+  }
   for key in CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE CONFIG_IP_SET CONFIG_IP6_NF_NAT CONFIG_NETFILTER_XT_TARGET_TTL CONFIG_NETFILTER_XT_TARGET_HL CONFIG_NTSYNC CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL CONFIG_BBG CONFIG_LTO_CLANG CONFIG_LTO_CLANG_THIN; do
     grep -qE "^${key}=(y|m)$" "$config_file" || {
       echo "::error::WildKernels feature config did not survive olddefconfig: $key"
