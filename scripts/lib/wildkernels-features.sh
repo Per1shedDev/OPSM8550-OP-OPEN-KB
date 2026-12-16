@@ -304,7 +304,7 @@ verify_wildkernels_config() {
     CONFIG_QTI_SCMI_MEMLAT_PROTOCOL CONFIG_INTERCONNECT_QCOM \
     CONFIG_INTERCONNECT_QCOM_KALAMA CONFIG_INTERCONNECT_QCOM_RPMH \
     CONFIG_SM_GPUCC_KALAMA CONFIG_ZRAM CONFIG_ZSMALLOC; do
-    grep -qE "^\${key}=(y|m)$" "$config_file" || {
+    grep -qE "^${key}=(y|m)$" "$config_file" || {
       echo "::error::Required OnePlus power-management support is missing: $key"
       return 1
     }
