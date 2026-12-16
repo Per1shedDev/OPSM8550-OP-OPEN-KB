@@ -308,4 +308,5 @@ verify_wildkernels_config() {
       echo "::error::Required built-in WildKernels feature did not survive olddefconfig: $key"
       return 1
     }
-  done}
+  done
+}
