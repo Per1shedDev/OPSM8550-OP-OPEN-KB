@@ -47,6 +47,20 @@ PY
     printf '# %s is not set\n' "$key" >> "$config"
   done
   printf 'CONFIG_LSM="selinux,bpf"\n' >> "$config"
+  printf '%s\n' \
+    'CONFIG_SCHED_WALT=m' \
+    'CONFIG_CPU_IDLE_GOV_QCOM_LPM=m' \
+    'CONFIG_QCOM_BWMON=m' \
+    'CONFIG_QCOM_MEMLAT=m' \
+    'CONFIG_QTI_HW_MEMLAT_SCMI_CLIENT=m' \
+    'CONFIG_QTI_SCMI_MEMLAT_PROTOCOL=m' \
+    'CONFIG_INTERCONNECT_QCOM=m' \
+    'CONFIG_INTERCONNECT_QCOM_KALAMA=m' \
+    'CONFIG_INTERCONNECT_QCOM_RPMH=m' \
+    'CONFIG_SM_GPUCC_KALAMA=m' \
+    'CONFIG_ZRAM=m' \
+    'CONFIG_ZSMALLOC=m' \
+    'CONFIG_QCOM_BALANCE_ANON_FILE_RECLAIM=y' >> "$config"
   apply_wildkernels_prerequisite_config "$config"
   apply_wildkernels_config "$config"
   verify_wildkernels_config "$config"
