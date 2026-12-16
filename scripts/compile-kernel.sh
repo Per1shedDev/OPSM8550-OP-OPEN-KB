@@ -319,7 +319,6 @@ if [[ "$BUILD_MODE" == "Patch/config validation only" ]]; then
       net/netfilter/ipset/ip_set_hash_ip.o
       net/netfilter/ipset/ip_set_hash_net.o
       net/netfilter/xt_set.o
-      net/netfilter/xt_TTL.o
       net/netfilter/xt_HL.o
       net/ipv6/netfilter/ip6table_nat.o
       fs/unicode/utf8-norm.o
