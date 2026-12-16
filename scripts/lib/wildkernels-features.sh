@@ -105,7 +105,6 @@ apply_wildkernels_source_patches() {
   apply_wildkernels_patch "$patch_root/common/IPv6_NAT_FIX.patch" "IPv6 NAT compatibility"
   apply_wildkernels_patch "$patch_root/common/unicode_bypass_fix_6.1-.patch" "Unicode path bypass fix (pre-6.1)"
   apply_wildkernels_patch "$patch_root/common/droidspaces/fix_sysvipc_kabi_6_7_8.patch" "Droidspaces SYSVIPC GKI ABI padding"
-  apply_wildkernels_patch "$patch_root/common/droidspaces/fix_abi_padding_for_posix_mqueue.patch" "Droidspaces POSIX message queue GKI ABI padding"
 
   # Performance patches are individually optional: source drift must not
   # silently turn into a partially applied hunk or block the core port.
@@ -193,8 +192,10 @@ apply_wildkernels_config() {
     return 1
   fi
 
-  # Droidspaces GKI-safe baseline. CPU/PID cgroup limits are intentionally
-  # excluded: their structure changes are not covered by the kABI backports.
+  # Droidspaces GKI-safe baseline. The upstream POSIX_MQUEUE padding patch
+  # targets kernels <=5.10 and expects user_struct.mq_bytes; this 5.15 tree
+  # already has reserved KABI slots and no mq_bytes field, so do not apply it.
+  # CPU/PID cgroup limits are excluded because their ABI changes are unbackported.
   for key in CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS \
     CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS \
     CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN \
