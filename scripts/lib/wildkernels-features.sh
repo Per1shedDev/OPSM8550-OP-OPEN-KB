@@ -295,6 +295,24 @@ verify_wildkernels_config() {
     }
   done
 
+  # Preserve the device's existing power-management modules and reclaim
+  # support. Keep their upstream y/m choices: the ROM's DLKM packaging owns
+  # their delivery and load order, so this profile must not force them built-in.
+  for key in CONFIG_SCHED_WALT CONFIG_CPU_IDLE_GOV_QCOM_LPM \
+    CONFIG_QCOM_BWMON CONFIG_QCOM_MEMLAT CONFIG_QTI_HW_MEMLAT_SCMI_CLIENT \
+    CONFIG_QTI_SCMI_MEMLAT_PROTOCOL CONFIG_INTERCONNECT_QCOM \
+    CONFIG_INTERCONNECT_QCOM_KALAMA CONFIG_INTERCONNECT_QCOM_RPMH \
+    CONFIG_SM_GPUCC_KALAMA CONFIG_ZRAM CONFIG_ZSMALLOC; do
+    grep -qE "^\${key}=(y|m)$" "$config_file" || {
+      echo "::error::Required OnePlus power-management support is missing: $key"
+      return 1
+    }
+  done
+  grep -Fqx 'CONFIG_QCOM_BALANCE_ANON_FILE_RECLAIM=y' "$config_file" || {
+    echo "::error::Qualcomm anonymous/file reclaim balancing is not enabled."
+    return 1
+  }
+
   # These are intentionally built-in, not merely present as modules.
   # The explicit checks make dependency-driven Kconfig downgrades fatal.
   for key in CONFIG_INET CONFIG_IPV6 CONFIG_NETFILTER CONFIG_IP6_NF_IPTABLES \
