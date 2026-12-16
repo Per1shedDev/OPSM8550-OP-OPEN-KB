@@ -498,3 +498,28 @@ BakaSU ZeroMount also runs against the SM8550 crDroid source.
   defaults. Options such as KASAN, LTO mode, scheduler changes, and compiler
   optimization flags require device-specific boot, stability, power, and
   benchmark testing before becoming defaults.
+
+## OnePlus Open crDroid 17.0 — selective WildKernels port
+
+The dedicated `oneplus-open-crdroid-17-wildkernels` branch adds an opt-in,
+profile-scoped port for the OnePlus Open crDroid 17.0 build. It does **not**
+replace the crDroid kernel tree with WildKernels' OnePlus-OSS/stock-ROM kernel.
+
+The integration pins `WildKernels/kernel_patches` and applies the Linux 5.15
+BBRv3/TCP PLB, NTSync, Unicode, IPv6 NAT, OPLUS SDP 900 mA, and Droidspaces
+GKI ABI backports. It enables BBR, BBRv3, CAKE, PIE, TTL/HL targets, IP sets,
+IPv6 NAT, NTSync, the Droidspaces GKI-safe namespace/network baseline, and
+thin LTO. Baseband Guard is pinned separately and registered as an LSM.
+Compatible memory, filesystem, scheduler, and wakeup optimizations are applied
+individually; a patch that does not match the exact crDroid source is skipped
+with a warning rather than partially applied.
+
+Droidspaces' CPU-bandwidth and PID-cgroup options are intentionally excluded:
+they change GKI ABI structures and are not covered by the imported ABI
+backports. Baseband Guard's boot/recovery blocking switches remain off so
+normal Android-side kernel flashing is not unexpectedly blocked.
+
+**MGLO (machine-learning-guided optimization) is not included**: the upstream
+port does not provide a reproducible profile/toolchain input for this crDroid
+build. These changes are experimental until the dedicated branch passes
+patch/config validation, a full kernel build, and device boot/runtime testing.
