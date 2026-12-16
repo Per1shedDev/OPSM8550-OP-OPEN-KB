@@ -46,6 +46,7 @@ PY
     printf '# %s is not set\n' "$key" >> "$config"
   done
   printf 'CONFIG_LSM="selinux,bpf"\n' >> "$config"
+  apply_wildkernels_prerequisite_config "$config"
   apply_wildkernels_config "$config"
   verify_wildkernels_config "$config"
   apply_wildkernels_config "$config"
