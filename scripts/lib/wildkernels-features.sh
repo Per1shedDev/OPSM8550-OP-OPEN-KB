@@ -173,6 +173,9 @@ apply_wildkernels_prerequisite_config() {
   set_wildkernels_config "$config_file" CONFIG_SYSVIPC y
   set_wildkernels_config "$config_file" CONFIG_POSIX_MQUEUE y
   set_wildkernels_config "$config_file" CONFIG_TCP_CONG_ADVANCED y
+  # IP_SET is a menuconfig parent for HASH_IP/HASH_NET. Enable it before
+  # olddefconfig so those child symbols exist when the feature writer runs.
+  set_wildkernels_config "$config_file" CONFIG_IP_SET y
   set_wildkernels_config "$config_file" CONFIG_IP6_NF_IPTABLES y
   set_wildkernels_config "$config_file" CONFIG_NF_CONNTRACK y
   set_wildkernels_config "$config_file" CONFIG_NETFILTER_ADVANCED y
