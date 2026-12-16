@@ -128,10 +128,10 @@ apply_wildkernels_source_patches() {
     common/silence_system_logspam.patch \
     common/use_unlikely_wrap_cpufreq.patch \
     common/force_tcp_nodelay.patch; do
-    if git apply --check "$patch_root/$optional_patch"; then
+    if git apply --check "$patch_root/$optional_patch" >/dev/null 2>&1; then
       git apply --whitespace=nowarn "$patch_root/$optional_patch"
       echo "[wildkernels] Applied optional $optional_patch"
-    elif git apply --reverse --check "$patch_root/$optional_patch"; then
+    elif git apply --reverse --check "$patch_root/$optional_patch" >/dev/null 2>&1; then
       echo "[wildkernels] Already present: $optional_patch"
     else
       echo "::warning::Skipped incompatible optional optimization: $optional_patch"
@@ -167,6 +167,9 @@ apply_wildkernels_prerequisite_config() {
   wildkernels_enabled || return 0
   # BBR Kconfig entries are inside "if TCP_CONG_ADVANCED"; make Kconfig
   # materialize them before the main feature config writer checks for them.
+  # IPC_NS is nested under "if NAMESPACES" in this kernel; enable its parent
+  # first so olddefconfig emits CONFIG_IPC_NS into the generated config.
+  set_wildkernels_config "$config_file" CONFIG_NAMESPACES y
   set_wildkernels_config "$config_file" CONFIG_TCP_CONG_ADVANCED y
 }
 
