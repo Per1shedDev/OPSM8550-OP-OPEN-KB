@@ -103,6 +103,9 @@ jobs:
               FinaSU (experimental)
               BakaSU + SUSFS + ZeroMount (experimental)
               SukiSU Ultra + KPM (experimental)
+          - profile: SM8550 | OnePlus Open | crDroid
+            integrations: |
+              No root changes
           - profile: SM8650 | OnePlus 12 | LineageOS (recommended)
             integrations: |
               KernelSU-Next + SUSFS + NoMount (experimental)
