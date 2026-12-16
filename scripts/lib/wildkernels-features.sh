@@ -8,6 +8,8 @@ set -euo pipefail
 
 WILDKERNELS_PATCH_REPO="https://github.com/WildKernels/kernel_patches.git"
 WILDKERNELS_PATCH_COMMIT="c25b0bc52b1dd533db5152c194eba4b6ce262ce0"
+BBG_REPO="https://github.com/vc-teahouse/Baseband-guard.git"
+BBG_COMMIT="48d9fdea643bcb41d204541400e9d8656b97a54f"
 
 wildkernels_enabled() {
   [[ "${PROFILE_ID:-}" == "sm8550-oneplus-open-crdroid" ]]
@@ -46,10 +48,44 @@ prepare_wildkernels_patchset() {
   [[ "$(git -C "$destination" rev-parse HEAD)" == "$WILDKERNELS_PATCH_COMMIT" ]]
 }
 
+install_wildkernels_bbg() {
+  wildkernels_enabled || return 0
+  local bbg_dir="security/baseband-guard"
+
+  if [[ ! -d "$bbg_dir/.git" ]]; then
+    git clone --depth=1 "$BBG_REPO" "$bbg_dir"
+  fi
+  git -C "$bbg_dir" fetch --depth=1 origin "$BBG_COMMIT"
+  git -C "$bbg_dir" checkout -q --detach "$BBG_COMMIT"
+  [[ "$(git -C "$bbg_dir" rev-parse HEAD)" == "$BBG_COMMIT" ]]
+
+  grep -qF 'source "security/baseband-guard/Kconfig"' security/Kconfig || {
+    python3 - <<'PY'
+from pathlib import Path
+p = Path("security/Kconfig")
+s = p.read_text()
+needle = "endmenu"
+i = s.rfind(needle)
+if i < 0:
+    raise SystemExit("security/Kconfig has no endmenu insertion point")
+s = s[:i] + 'source "security/baseband-guard/Kconfig"\\n\\n' + s[i:]
+p.write_text(s)
+PY
+  }
+  grep -qF 'obj-$(CONFIG_BBG) += baseband-guard/' security/Makefile || \
+    printf '\nobj-$(CONFIG_BBG) += baseband-guard/\n' >> security/Makefile
+
+  {
+    echo "- BBG source: vc-teahouse/Baseband-guard@$BBG_COMMIT"
+    echo "- BBG boot/recovery protection switches remain disabled by default"
+  } >> "${GITHUB_STEP_SUMMARY:?}"
+}
+
 apply_wildkernels_source_patches() {
   wildkernels_enabled || return 0
   local patch_root="${GITHUB_WORKSPACE}/.wildkernels-patches"
   prepare_wildkernels_patchset "$patch_root"
+  install_wildkernels_bbg
 
   # These three patches have explicit Android 13 / Linux 5.15 variants.
   # Keep them separate so an upstream context drift fails closed.
@@ -99,7 +135,7 @@ apply_wildkernels_source_patches() {
     echo "- Patch source: WildKernels/kernel_patches@$WILDKERNELS_PATCH_COMMIT"
     echo "- Applied: BBRv3/TCP PLB, NTSync, OPLUS SDP 900 mA, IPv6 NAT fix, Unicode fix, Droidspaces kABI backports"
     echo "- Optional optimizations are applied only when their patches match this exact crDroid source"
-    echo "- Not imported: OnePlus stock-kernel tree, vendor root stack, BBG core, MGLO/ML-guided compiler profile"
+    echo "- Not imported: OnePlus stock-kernel tree, vendor root stack, MGLO/ML-guided compiler profile"
   } >> "${GITHUB_STEP_SUMMARY:?}"
 }
 
@@ -132,6 +168,20 @@ apply_wildkernels_config() {
   set_wildkernels_config "$config_file" CONFIG_NETFILTER_XT_TARGET_TTL m
   set_wildkernels_config "$config_file" CONFIG_NETFILTER_XT_TARGET_HL m
   set_wildkernels_config "$config_file" CONFIG_NTSYNC m
+  set_wildkernels_config "$config_file" CONFIG_BBG y
+  set_wildkernels_config "$config_file" CONFIG_LTO_CLANG_THIN y
+  set_wildkernels_config "$config_file" CONFIG_LTO_CLANG y
+
+  # Keep the stock Android LSM order and append BBG rather than replacing
+  # SELinux, integrity, or other enabled LSMs.
+  if grep -q '^CONFIG_LSM="' "$config_file"; then
+    if ! grep '^CONFIG_LSM="' "$config_file" | grep -q 'baseband_guard'; then
+      sed -i '/^CONFIG_LSM="/s/"$/,baseband_guard"/' "$config_file"
+    fi
+  else
+    echo "::error::CONFIG_LSM string is missing; cannot register Baseband Guard safely."
+    return 1
+  fi
 
   # Droidspaces GKI-safe baseline. CPU/PID cgroup limits are intentionally
   # excluded: their structure changes are not covered by the kABI backports.
@@ -139,7 +189,7 @@ apply_wildkernels_config() {
     CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS \
     CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN \
     CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET \
-    CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL; do
+    CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL CONFIG_BBG CONFIG_LTO_CLANG CONFIG_LTO_CLANG_THIN; do
     set_wildkernels_config "$config_file" "$key" y
   done
 }
@@ -148,7 +198,7 @@ verify_wildkernels_config() {
   local config_file="$1"
   wildkernels_enabled || return 0
   local key
-  for key in CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE CONFIG_IP_SET CONFIG_IP6_NF_NAT CONFIG_NETFILTER_XT_TARGET_TTL CONFIG_NETFILTER_XT_TARGET_HL CONFIG_NTSYNC CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL; do
+  for key in CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE CONFIG_IP_SET CONFIG_IP6_NF_NAT CONFIG_NETFILTER_XT_TARGET_TTL CONFIG_NETFILTER_XT_TARGET_HL CONFIG_NTSYNC CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL CONFIG_BBG CONFIG_LTO_CLANG CONFIG_LTO_CLANG_THIN; do
     grep -qE "^${key}=(y|m)$" "$config_file" || {
       echo "::error::WildKernels feature config did not survive olddefconfig: $key"
       return 1
