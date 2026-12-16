@@ -214,6 +214,8 @@ apply_rom_gki_module_compat_config arch/arm64/configs/gki_defconfig
 make "${MAKE_ARGS[@]}" gki_defconfig "${ACTIVE_CONFIG_ARRAY[@]}"
 apply_variant_configs out/.config
 apply_rom_gki_module_compat_config out/.config
+apply_wildkernels_prerequisite_config out/.config
+make "${MAKE_ARGS[@]}" olddefconfig
 apply_wildkernels_config out/.config
 make "${MAKE_ARGS[@]}" olddefconfig
 verify_wildkernels_config out/.config
