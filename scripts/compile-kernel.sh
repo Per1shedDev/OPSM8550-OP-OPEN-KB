@@ -303,6 +303,29 @@ if [[ "$BUILD_MODE" == "Patch/config validation only" ]]; then
   COMPILE_SECONDS=$(($(date +%s) - COMPILE_STARTED_AT))
 
   SMOKE_TARGETS=()
+  if wildkernels_enabled; then
+    # Compile the newly imported feature objects during validation, not just
+    # generate their config. This catches C/Kbuild/API drift before full Image.
+    SMOKE_TARGETS+=(
+      security/baseband-guard/
+      drivers/misc/ntsync.o
+      drivers/misc/oplus_sdp_900ma.o
+      net/ipv4/tcp_bbr3.o
+      net/ipv4/tcp_plb.o
+      net/sched/sch_cake.o
+      net/sched/sch_pie.o
+      net/netfilter/ipset/ip_set_hash_ip.o
+      net/netfilter/ipset/ip_set_hash_net.o
+      net/netfilter/xt_set.o
+      net/netfilter/xt_TTL.o
+      net/netfilter/xt_HL.o
+      net/ipv6/netfilter/ip6table_nat.o
+      fs/unicode/utf8-norm.o
+      ipc/msg.o
+      ipc/mqueue.o
+      kernel/fork.o
+    )
+  fi
   if [[ "$KSU_TYPE" == FinaSU* && "$KSU_TYPE" != *susfs* ]]; then
     SMOKE_TARGETS+=("${KSU_DRIVER_DIR}/kernelsu/")
   fi
