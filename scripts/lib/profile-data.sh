@@ -16,6 +16,7 @@ list_build_profiles() {
     "SM8550 | OnePlus 11 | LunarisOS" \
     "SM8550 | OnePlus 11 / 12R | LineageOS (recommended)" \
     "SM8550 | OnePlus 11 / 12R | crDroid" \
+    "SM8550 | OnePlus Open | crDroid" \
     "SM8550 | OnePlus 12R | OnePlus official" \
     "SM8550 | OnePlus 12R | development" \
     "SM8550 | OnePlus 12R | Lunaris-AOSP" \
@@ -120,6 +121,16 @@ resolve_build_profile() {
       SOURCE_LAYOUT="community-flat"
       # Match the common and salami/aston device BoardConfig make flags.
       KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_SALAMI_DTB=y CONFIG_ASTON_DTB=y"
+      ;;
+    "SM8550 | OnePlus Open | crDroid")
+      PROFILE_ID="sm8550-oneplus-open-crdroid"
+      SOC="sm8550"
+      TARGET_NAME="OnePlus Open"
+      DEVICE_CODENAMES="ossi"
+      DEVICE_NAMES="ossi OP5973L1"
+      KERNEL_SOURCE="crdroidandroid"
+      SOURCE_LAYOUT="community-flat"
+      KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_OSSI_DTB=y"
       ;;
     "SM8550 | OnePlus 12R | OnePlus official")
       PROFILE_ID="sm8550-oneplus12r-official"
