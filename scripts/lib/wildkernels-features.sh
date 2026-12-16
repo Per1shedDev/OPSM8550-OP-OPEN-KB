@@ -48,6 +48,24 @@ prepare_wildkernels_patchset() {
   [[ "$(git -C "$destination" rev-parse HEAD)" == "$WILDKERNELS_PATCH_COMMIT" ]]
 }
 
+register_wildkernels_bbg() {
+  grep -qF 'source "security/baseband-guard/Kconfig"' security/Kconfig || {
+    python3 - <<'PY'
+from pathlib import Path
+p = Path("security/Kconfig")
+s = p.read_text()
+needle = "endmenu"
+i = s.rfind(needle)
+if i < 0:
+    raise SystemExit("security/Kconfig has no endmenu insertion point")
+s = s[:i] + 'source "security/baseband-guard/Kconfig"\\n\\n' + s[i:]
+p.write_text(s)
+PY
+  }
+  grep -qF 'obj-$(CONFIG_BBG) += baseband-guard/' security/Makefile || \
+    printf '\nobj-$(CONFIG_BBG) += baseband-guard/\n' >> security/Makefile
+}
+
 install_wildkernels_bbg() {
   wildkernels_enabled || return 0
   local bbg_dir="security/baseband-guard"
@@ -64,21 +82,7 @@ install_wildkernels_bbg() {
   # deterministic and can proceed without fetching more history.
   sed -i '/fetch --unshallow/d' "$bbg_dir/Makefile"
 
-  grep -qF 'source "security/baseband-guard/Kconfig"' security/Kconfig || {
-    python3 - <<'PY'
-from pathlib import Path
-p = Path("security/Kconfig")
-s = p.read_text()
-needle = "endmenu"
-i = s.rfind(needle)
-if i < 0:
-    raise SystemExit("security/Kconfig has no endmenu insertion point")
-s = s[:i] + 'source "security/baseband-guard/Kconfig"\n\n' + s[i:]
-p.write_text(s)
-PY
-  }
-  grep -qF 'obj-$(CONFIG_BBG) += baseband-guard/' security/Makefile || \
-    printf '\nobj-$(CONFIG_BBG) += baseband-guard/\n' >> security/Makefile
+  register_wildkernels_bbg
 
   {
     echo "- BBG source: vc-teahouse/Baseband-guard@$BBG_COMMIT"
