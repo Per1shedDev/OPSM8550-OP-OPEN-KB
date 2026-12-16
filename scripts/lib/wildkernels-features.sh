@@ -58,7 +58,7 @@ needle = "endmenu"
 i = s.rfind(needle)
 if i < 0:
     raise SystemExit("security/Kconfig has no endmenu insertion point")
-s = s[:i] + 'source "security/baseband-guard/Kconfig"\\n\\n' + s[i:]
+s = s[:i] + 'source "security/baseband-guard/Kconfig"\n\n' + s[i:]
 p.write_text(s)
 PY
   }
