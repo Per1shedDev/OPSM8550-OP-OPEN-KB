@@ -124,6 +124,7 @@ resolve_build_profile() {
       ;;
     "SM8550 | OnePlus Open | crDroid")
       PROFILE_ID="sm8550-oneplus-open-crdroid"
+      RECOMMENDED_KERNEL_BRANCH="17.0"
       SOC="sm8550"
       TARGET_NAME="OnePlus Open"
       DEVICE_CODENAMES="ossi"
