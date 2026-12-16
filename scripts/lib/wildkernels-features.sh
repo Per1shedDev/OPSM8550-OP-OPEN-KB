@@ -166,9 +166,9 @@ apply_wildkernels_prerequisite_config() {
   local config_file="$1"
   wildkernels_enabled || return 0
   # BBR symbols live under TCP_CONG_ADVANCED. IPC_NS is nested under
-  # NAMESPACES and requires SYSVIPC or POSIX_MQUEUE. IPv6 MASQUERADE is
-  # nested under IP6_NF_NAT, which requires IPv6 iptables, conntrack, and
-  # NETFILTER_ADVANCED. Materialize all parent symbols before feature checks.
+  # NAMESPACES and requires SYSVIPC or POSIX_MQUEUE. IPv6 NAT requires INET,
+  # IPV6, NETFILTER, IPv6 iptables, conntrack, and NETFILTER_ADVANCED.
+  # Materialize all parent symbols before feature checks.
   set_wildkernels_config "$config_file" CONFIG_INET y
   set_wildkernels_config "$config_file" CONFIG_IPV6 y
   set_wildkernels_config "$config_file" CONFIG_NETFILTER y
