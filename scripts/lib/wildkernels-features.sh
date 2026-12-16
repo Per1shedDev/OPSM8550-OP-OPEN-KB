@@ -276,7 +276,8 @@ verify_wildkernels_power_source() {
     echo "- uclamp: task and cgroup support enabled"
     echo "- CPUFreq: schedutil selected as the default governor"
     echo "- CPU idle: generic menu/TEO governors and NO_HZ retained"
-    echo "- Qualcomm WALT, QCOM LPM, GPU/DDR/interconnect vendor drivers, and ZRAM module layout are preserved; no fixed frequency, voltage, or thermal policy overrides added"
+    echo "- Runtime EAS activation still requires valid CPU OPP/EM data, asymmetric capacity domains, and frequency-invariant load tracking"
+    echo "- Qualcomm WALT, QCOM LPM, GPU clock, memory-bandwidth/latency, and interconnect vendor drivers, and ZRAM module layout are preserved; no fixed frequency, voltage, or thermal policy overrides added"
   } >> "${GITHUB_STEP_SUMMARY:?}"
 }
 
@@ -299,7 +300,7 @@ verify_wildkernels_config() {
   # support. Keep their upstream y/m choices: the ROM's DLKM packaging owns
   # their delivery and load order, so this profile must not force them built-in.
   for key in CONFIG_SCHED_WALT CONFIG_CPU_IDLE_GOV_QCOM_LPM \
-    CONFIG_QCOM_BWMON CONFIG_QCOM_MEMLAT CONFIG_QTI_HW_MEMLAT_SCMI_CLIENT \
+    CONFIG_QCOM_BWMON CONFIG_QCOM_MEMLAT CONFIG_QTI_DEVFREQ_CDEV CONFIG_QTI_HW_MEMLAT_SCMI_CLIENT \
     CONFIG_QTI_SCMI_MEMLAT_PROTOCOL CONFIG_INTERCONNECT_QCOM \
     CONFIG_INTERCONNECT_QCOM_KALAMA CONFIG_INTERCONNECT_QCOM_RPMH \
     CONFIG_SM_GPUCC_KALAMA CONFIG_ZRAM CONFIG_ZSMALLOC; do
@@ -318,7 +319,7 @@ verify_wildkernels_config() {
   for key in CONFIG_INET CONFIG_IPV6 CONFIG_NETFILTER CONFIG_IP6_NF_IPTABLES \
     CONFIG_NF_CONNTRACK CONFIG_NETFILTER_ADVANCED CONFIG_NET_SCH_CAKE \
     CONFIG_NET_SCH_PIE CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE \
-    CONFIG_NTSYNC CONFIG_ENERGY_MODEL CONFIG_UCLAMP_TASK \
+    CONFIG_NTSYNC CONFIG_PM_DEVFREQ CONFIG_ENERGY_MODEL CONFIG_UCLAMP_TASK \
     CONFIG_UCLAMP_TASK_GROUP CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
     CONFIG_CPU_FREQ_GOV_SCHEDUTIL CONFIG_CPU_IDLE CONFIG_CPU_IDLE_GOV_MENU \
     CONFIG_CPU_IDLE_GOV_TEO CONFIG_NO_HZ; do
