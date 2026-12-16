@@ -208,6 +208,20 @@ apply_wildkernels_config() {
   set_wildkernels_config "$config_file" CONFIG_LTO_CLANG_THIN y
   set_wildkernels_config "$config_file" CONFIG_LTO_CLANG y
 
+  # Battery/latency foundation for this heterogeneous SM8550 platform.
+  # EAS is already implemented by the target 5.15 scheduler and its Qualcomm
+  # CPUFreq driver registers Energy Models from the CPU OPP tables. Keep the
+  # scheduler, EM, uclamp, and schedutil prerequisites explicitly enabled.
+  set_wildkernels_config "$config_file" CONFIG_ENERGY_MODEL y
+  set_wildkernels_config "$config_file" CONFIG_UCLAMP_TASK y
+  set_wildkernels_config "$config_file" CONFIG_UCLAMP_TASK_GROUP y
+  set_wildkernels_config "$config_file" CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL y
+  set_wildkernels_config "$config_file" CONFIG_CPU_FREQ_GOV_SCHEDUTIL y
+  set_wildkernels_config "$config_file" CONFIG_CPU_IDLE y
+  set_wildkernels_config "$config_file" CONFIG_CPU_IDLE_GOV_MENU y
+  set_wildkernels_config "$config_file" CONFIG_CPU_IDLE_GOV_TEO y
+  set_wildkernels_config "$config_file" CONFIG_NO_HZ y
+
   # Keep the stock Android LSM order and append BBG rather than replacing
   # SELinux, integrity, or other enabled LSMs.
   if grep -q '^CONFIG_LSM="' "$config_file"; then
@@ -232,6 +246,40 @@ apply_wildkernels_config() {
   done
 }
 
+verify_wildkernels_power_source() {
+  wildkernels_enabled || return 0
+
+  # Fail closed if an upstream rebase removes the actual EAS/EM path.
+  # Kconfig alone cannot make EAS operational: Qualcomm CPUFreq must register
+  # an Energy Model from OPP data, and the scheduler must consume that model.
+  grep -qE 'register_em[[:space:]]*=[[:space:]]*cpufreq_register_em_with_opp' \
+    drivers/cpufreq/qcom-cpufreq-hw.c || {
+      echo "::error::Qualcomm CPUFreq Energy Model registration hook is missing."
+      return 1
+    }
+  grep -q 'em_dev_register_perf_domain' drivers/opp/of.c || {
+    echo "::error::OPP Energy Model registration implementation is missing."
+    return 1
+  }
+  grep -q 'em_cpu_get' kernel/sched/topology.c || {
+    echo "::error::Scheduler Energy Model lookup is missing."
+    return 1
+  }
+  grep -q 'find_energy_efficient_cpu' kernel/sched/fair.c || {
+    echo "::error::EAS task-placement implementation is missing."
+    return 1
+  }
+
+  {
+    echo "### Battery and responsiveness foundation"
+    echo "- EAS + Energy Model: enabled and source-verified (Qualcomm CPUFreq OPP registration)"
+    echo "- uclamp: task and cgroup support enabled"
+    echo "- CPUFreq: schedutil selected as the default governor"
+    echo "- CPU idle: generic menu/TEO governors and NO_HZ retained"
+    echo "- Qualcomm WALT, QCOM LPM, GPU/DDR/interconnect vendor drivers, and ZRAM module layout are preserved; no fixed frequency, voltage, or thermal policy overrides added"
+  } >> "${GITHUB_STEP_SUMMARY:?}"
+}
+
 verify_wildkernels_config() {
   local config_file="$1"
   wildkernels_enabled || return 0
@@ -247,15 +295,17 @@ verify_wildkernels_config() {
     }
   done
 
-  # These are intentionally built-in, not merely present as modules. The
-  # explicit parent checks make a dependency-driven Kconfig downgrade fatal.
+  # These are intentionally built-in, not merely present as modules.
+  # The explicit checks make dependency-driven Kconfig downgrades fatal.
   for key in CONFIG_INET CONFIG_IPV6 CONFIG_NETFILTER CONFIG_IP6_NF_IPTABLES \
     CONFIG_NF_CONNTRACK CONFIG_NETFILTER_ADVANCED CONFIG_NET_SCH_CAKE \
     CONFIG_NET_SCH_PIE CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE \
-    CONFIG_NTSYNC; do
+    CONFIG_NTSYNC CONFIG_ENERGY_MODEL CONFIG_UCLAMP_TASK \
+    CONFIG_UCLAMP_TASK_GROUP CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL \
+    CONFIG_CPU_FREQ_GOV_SCHEDUTIL CONFIG_CPU_IDLE CONFIG_CPU_IDLE_GOV_MENU \
+    CONFIG_CPU_IDLE_GOV_TEO CONFIG_NO_HZ; do
     grep -Fqx "${key}=y" "$config_file" || {
       echo "::error::Required built-in WildKernels feature did not survive olddefconfig: $key"
       return 1
     }
-  done
-}
+  done}
