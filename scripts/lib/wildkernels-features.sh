@@ -167,9 +167,12 @@ apply_wildkernels_prerequisite_config() {
   wildkernels_enabled || return 0
   # BBR Kconfig entries are inside "if TCP_CONG_ADVANCED"; make Kconfig
   # materialize them before the main feature config writer checks for them.
-  # IPC_NS is nested under "if NAMESPACES" in this kernel; enable its parent
-  # first so olddefconfig emits CONFIG_IPC_NS into the generated config.
+  # IPC_NS is nested under "if NAMESPACES" and depends on SYSVIPC or
+  # POSIX_MQUEUE. Enable the full prerequisite chain before olddefconfig so
+  # Kconfig materializes CONFIG_IPC_NS for the main feature writer.
   set_wildkernels_config "$config_file" CONFIG_NAMESPACES y
+  set_wildkernels_config "$config_file" CONFIG_SYSVIPC y
+  set_wildkernels_config "$config_file" CONFIG_POSIX_MQUEUE y
   set_wildkernels_config "$config_file" CONFIG_TCP_CONG_ADVANCED y
 }
 
