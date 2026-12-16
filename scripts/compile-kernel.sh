@@ -27,6 +27,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${SCRIPT_DIR}/lib/zeromount-setup.sh"
 # shellcheck source=lib/verify.sh
 . "${SCRIPT_DIR}/lib/verify.sh"
+# shellcheck source=lib/wildkernels-features.sh
+. "${SCRIPT_DIR}/lib/wildkernels-features.sh"
 
 : "${GITHUB_WORKSPACE:?}"
 : "${GITHUB_STEP_SUMMARY:?}"
@@ -173,6 +175,9 @@ fi
 
 apply_ksu_uapi_backports
 
+apply_wildkernels_source_patches
+verify_wildkernels_power_source
+
 if [[ "$KSU_TYPE" == *zeromount* ]]; then
   : "${ZEROMOUNT_REPO:?}"
   : "${ZEROMOUNT_COMMIT:?}"
@@ -210,7 +215,11 @@ apply_rom_gki_module_compat_config arch/arm64/configs/gki_defconfig
 make "${MAKE_ARGS[@]}" gki_defconfig "${ACTIVE_CONFIG_ARRAY[@]}"
 apply_variant_configs out/.config
 apply_rom_gki_module_compat_config out/.config
+apply_wildkernels_prerequisite_config out/.config
 make "${MAKE_ARGS[@]}" olddefconfig
+apply_wildkernels_config out/.config
+make "${MAKE_ARGS[@]}" olddefconfig
+verify_wildkernels_config out/.config
 
 require_config_enabled  out/.config CONFIG_MODULES
 require_config_enabled  out/.config CONFIG_MODULE_UNLOAD
@@ -297,6 +306,32 @@ if [[ "$BUILD_MODE" == "Patch/config validation only" ]]; then
   COMPILE_SECONDS=$(($(date +%s) - COMPILE_STARTED_AT))
 
   SMOKE_TARGETS=()
+  if wildkernels_enabled; then
+    # Compile the newly imported feature objects during validation, not just
+    # generate their config. This catches C/Kbuild/API drift before full Image.
+    SMOKE_TARGETS+=(
+      security/baseband-guard/
+      kernel/sched/fair.o
+      kernel/sched/topology.o
+      drivers/cpufreq/qcom-cpufreq-hw.o
+      drivers/opp/of.o
+      drivers/misc/ntsync.o
+      drivers/misc/oplus_sdp_900ma.o
+      net/ipv4/tcp_bbr3.o
+      net/ipv4/tcp_plb.o
+      net/sched/sch_cake.o
+      net/sched/sch_pie.o
+      net/netfilter/ipset/ip_set_hash_ip.o
+      net/netfilter/ipset/ip_set_hash_net.o
+      net/netfilter/xt_set.o
+      net/netfilter/xt_HL.o
+      net/ipv6/netfilter/ip6table_nat.o
+      fs/unicode/utf8-norm.o
+      ipc/msg.o
+      ipc/mqueue.o
+      kernel/fork.o
+    )
+  fi
   if [[ "$KSU_TYPE" == FinaSU* && "$KSU_TYPE" != *susfs* ]]; then
     SMOKE_TARGETS+=("${KSU_DRIVER_DIR}/kernelsu/")
   fi
