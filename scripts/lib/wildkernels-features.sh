@@ -162,6 +162,14 @@ set_wildkernels_config() {
   fi
 }
 
+apply_wildkernels_prerequisite_config() {
+  local config_file="$1"
+  wildkernels_enabled || return 0
+  # BBR Kconfig entries are inside "if TCP_CONG_ADVANCED"; make Kconfig
+  # materialize them before the main feature config writer checks for them.
+  set_wildkernels_config "$config_file" CONFIG_TCP_CONG_ADVANCED y
+}
+
 apply_wildkernels_config() {
   local config_file="$1"
   wildkernels_enabled || return 0
