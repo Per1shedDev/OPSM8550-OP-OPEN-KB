@@ -34,4 +34,27 @@ PY
   test "$(grep -Fc 'obj-$(CONFIG_BBG) += baseband-guard/' security/Makefile)" -eq 1
 )
 
-echo "PASS: BBG Kconfig and Makefile registration is valid and idempotent"
+
+(
+  cd "$TMP"
+  export PROFILE_ID=sm8550-oneplus-open-crdroid
+  config="$TMP/wildkernels.config"
+  keys="CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE
+    CONFIG_IP_SET CONFIG_IP6_NF_NAT CONFIG_NETFILTER_XT_TARGET_TTL
+    CONFIG_NETFILTER_XT_TARGET_HL CONFIG_NTSYNC CONFIG_BBG CONFIG_LTO_CLANG_THIN
+    CONFIG_LTO_CLANG CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS
+    CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS
+    CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN CONFIG_IP_SET_HASH_IP
+    CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL"
+  : > "$config"
+  for key in $keys; do
+    printf '# %s is not set\n' "$key" >> "$config"
+  done
+  printf 'CONFIG_LSM="selinux,bpf"\n' >> "$config"
+  apply_wildkernels_config "$config"
+  verify_wildkernels_config "$config"
+  apply_wildkernels_config "$config"
+  test "$(grep -o 'baseband_guard' "$config" | wc -l)" -eq 1
+)
+
+echo "PASS: BBG registration and WildKernels config are valid and idempotent"
