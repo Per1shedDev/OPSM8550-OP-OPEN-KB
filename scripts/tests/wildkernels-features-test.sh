@@ -37,6 +37,7 @@ PY
 
 (
   cd "$TMP"
+  . "$ROOT/scripts/lib/wildkernels-features.sh"
   export PROFILE_ID=sm8550-oneplus-open-crdroid
   config="$TMP/wildkernels.config"
   keys="CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE
