@@ -165,15 +165,18 @@ set_wildkernels_config() {
 apply_wildkernels_prerequisite_config() {
   local config_file="$1"
   wildkernels_enabled || return 0
-  # BBR Kconfig entries are inside "if TCP_CONG_ADVANCED"; make Kconfig
-  # materialize them before the main feature config writer checks for them.
-  # IPC_NS is nested under "if NAMESPACES" and depends on SYSVIPC or
-  # POSIX_MQUEUE. Enable the full prerequisite chain before olddefconfig so
-  # Kconfig materializes CONFIG_IPC_NS for the main feature writer.
+  # BBR symbols live under TCP_CONG_ADVANCED. IPC_NS is nested under
+  # NAMESPACES and requires SYSVIPC or POSIX_MQUEUE. IPv6 MASQUERADE is
+  # nested under IP6_NF_NAT, which requires IPv6 iptables, conntrack, and
+  # NETFILTER_ADVANCED. Materialize all parent symbols before feature checks.
   set_wildkernels_config "$config_file" CONFIG_NAMESPACES y
   set_wildkernels_config "$config_file" CONFIG_SYSVIPC y
   set_wildkernels_config "$config_file" CONFIG_POSIX_MQUEUE y
   set_wildkernels_config "$config_file" CONFIG_TCP_CONG_ADVANCED y
+  set_wildkernels_config "$config_file" CONFIG_IP6_NF_IPTABLES y
+  set_wildkernels_config "$config_file" CONFIG_NF_CONNTRACK y
+  set_wildkernels_config "$config_file" CONFIG_NETFILTER_ADVANCED y
+  set_wildkernels_config "$config_file" CONFIG_IP6_NF_NAT y
 }
 
 apply_wildkernels_config() {
