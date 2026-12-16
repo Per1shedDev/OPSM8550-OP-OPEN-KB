@@ -55,7 +55,7 @@ jobs:
 
   wildkernels-open-smoke:
     name: Validate OnePlus Open crDroid 17 WildKernels port
-    if: github.ref == 'refs/heads/oneplus-open-crdroid-17-wildkernels'
+    if: github.ref == 'refs/heads/oneplus-open-crdroid-17-wildkernels' || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'oneplus-open-crdroid-17-wildkernels')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
