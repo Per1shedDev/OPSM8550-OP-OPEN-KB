@@ -53,6 +53,31 @@ jobs:
       - name: Test all pinned SUSFS interfaces and the paired NoMount driver
         run: bash scripts/tests/finasu-features-test.sh
 
+  wildkernels-open-smoke:
+    name: Validate OnePlus Open crDroid 17 WildKernels port
+    if: github.ref == 'refs/heads/oneplus-open-crdroid-17-wildkernels'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install kernel validation dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache clang cpio dwarves flex \
+            libdw-dev libelf-dev libssl-dev lld llvm lz4 patch python3 rsync
+
+      - name: Apply pinned WildKernels patches and validate crDroid config
+        env:
+          INPUT_BUILD_PROFILE: "SM8550 | OnePlus Open | crDroid"
+          INPUT_ROOT_SOLUTIONS: "No root changes"
+        run: bash scripts/check-upstream-integrations.sh
+
   lint:
     runs-on: ubuntu-24.04
     steps:
