@@ -57,12 +57,49 @@ apply_wildkernels_source_patches() {
   apply_wildkernels_patch "$patch_root/common/ntsync/ntsync_base.patch" "NTSync core"
   apply_wildkernels_patch "$patch_root/common/ntsync/ntsync_compat_android13-5.15.patch" "NTSync Android 13 / 5.15 compatibility"
   apply_wildkernels_patch "$patch_root/oneplus/0001-misc-oplus-sdp-900ma.patch" "OPLUS SDP 900 mA device-tree support"
+  apply_wildkernels_patch "$patch_root/common/IPv6_NAT_FIX.patch" "IPv6 NAT compatibility"
+  apply_wildkernels_patch "$patch_root/common/unicode_bypass_fix_6.1-.patch" "Unicode path bypass fix (pre-6.1)"
+  apply_wildkernels_patch "$patch_root/common/droidspaces/fix_sysvipc_kabi_6_7_8.patch" "Droidspaces SYSVIPC GKI ABI padding"
+  apply_wildkernels_patch "$patch_root/common/droidspaces/fix_abi_padding_for_posix_mqueue.patch" "Droidspaces POSIX message queue GKI ABI padding"
+
+  # Performance patches are individually optional: source drift must not
+  # silently turn into a partially applied hunk or block the core port.
+  local optional_patch
+  for optional_patch in \
+    common/adjust_cpu_scan_order.patch \
+    common/clear_page_16bytes_align.patch \
+    common/disable_cache_hot_buddy.patch \
+    common/f2fs_enlarge_min_fsync_blocks.patch \
+    common/f2fs_reduce_congestion.patch \
+    common/increase_ext4_default_commit_age.patch \
+    common/increase_sk_mem_packets.patch \
+    common/mem_opt_prefetch.patch \
+    common/optimise_memcmp.patch \
+    common/optimized_mem_operations.patch \
+    common/reduce_cache_pressure.patch \
+    common/reduce_freeze_timeout.patch \
+    common/reduce_gc_thread_sleep_time.patch \
+    common/reduce_pci_pme_wakeups.patch \
+    common/silence_irq_cpu_logspam.patch \
+    common/silence_system_logspam.patch \
+    common/use_unlikely_wrap_cpufreq.patch \
+    common/force_tcp_nodelay.patch; do
+    if git apply --check "$patch_root/$optional_patch"; then
+      git apply --whitespace=nowarn "$patch_root/$optional_patch"
+      echo "[wildkernels] Applied optional $optional_patch"
+    elif git apply --reverse --check "$patch_root/$optional_patch"; then
+      echo "[wildkernels] Already present: $optional_patch"
+    else
+      echo "::warning::Skipped incompatible optional optimization: $optional_patch"
+    fi
+  done
 
   {
     echo "### WildKernels selective backports"
     echo "- Patch source: WildKernels/kernel_patches@$WILDKERNELS_PATCH_COMMIT"
-    echo "- Applied: BBRv3/TCP PLB, NTSync, OPLUS SDP 900 mA"
-    echo "- Not imported: OnePlus stock-kernel tree, vendor root stack, device-specific scheduler/ML tuning"
+    echo "- Applied: BBRv3/TCP PLB, NTSync, OPLUS SDP 900 mA, IPv6 NAT fix, Unicode fix, Droidspaces kABI backports"
+    echo "- Optional optimizations are applied only when their patches match this exact crDroid source"
+    echo "- Not imported: OnePlus stock-kernel tree, vendor root stack, BBG core, MGLO/ML-guided compiler profile"
   } >> "${GITHUB_STEP_SUMMARY:?}"
 }
 
@@ -95,13 +132,23 @@ apply_wildkernels_config() {
   set_wildkernels_config "$config_file" CONFIG_NETFILTER_XT_TARGET_TTL m
   set_wildkernels_config "$config_file" CONFIG_NETFILTER_XT_TARGET_HL m
   set_wildkernels_config "$config_file" CONFIG_NTSYNC m
+
+  # Droidspaces GKI-safe baseline. CPU/PID cgroup limits are intentionally
+  # excluded: their structure changes are not covered by the kABI backports.
+  for key in CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS \
+    CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS \
+    CONFIG_IP6_NF_NAT CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN \
+    CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET \
+    CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL; do
+    set_wildkernels_config "$config_file" "$key" y
+  done
 }
 
 verify_wildkernels_config() {
   local config_file="$1"
   wildkernels_enabled || return 0
   local key
-  for key in CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE CONFIG_IP_SET CONFIG_IP6_NF_NAT CONFIG_NETFILTER_XT_TARGET_TTL CONFIG_NETFILTER_XT_TARGET_HL CONFIG_NTSYNC; do
+  for key in CONFIG_TCP_CONG_BBR CONFIG_TCP_CONG_BBR3 CONFIG_NET_SCH_CAKE CONFIG_NET_SCH_PIE CONFIG_IP_SET CONFIG_IP6_NF_NAT CONFIG_NETFILTER_XT_TARGET_TTL CONFIG_NETFILTER_XT_TARGET_HL CONFIG_NTSYNC CONFIG_SYSVIPC CONFIG_POSIX_MQUEUE CONFIG_IPC_NS CONFIG_PID_NS CONFIG_DEVTMPFS CONFIG_NETFILTER_XT_MATCH_ADDRTYPE CONFIG_USER_NS CONFIG_IP6_NF_TARGET_MASQUERADE CONFIG_MACVLAN CONFIG_IP_SET CONFIG_IP_SET_HASH_IP CONFIG_IP_SET_HASH_NET CONFIG_NETFILTER_XT_SET CONFIG_TMPFS_POSIX_ACL; do
     grep -qE "^${key}=(y|m)$" "$config_file" || {
       echo "::error::WildKernels feature config did not survive olddefconfig: $key"
       return 1
