@@ -141,7 +141,7 @@ apply_wildkernels_source_patches() {
   {
     echo "### WildKernels selective backports"
     echo "- Patch source: WildKernels/kernel_patches@$WILDKERNELS_PATCH_COMMIT"
-    echo "- Applied: BBRv3/TCP PLB, NTSync, OPLUS SDP 900 mA, IPv6 NAT fix, Unicode fix, Droidspaces kABI backports"
+    echo "- Applied: BBRv3/TCP PLB, NTSync, OPLUS SDP 900 mA, IPv6 NAT fix, Unicode fix, Droidspaces 5.15 SYSVIPC kABI backport (POSIX_MQUEUE padding is inapplicable)"
     echo "- Optional optimizations are applied only when their patches match this exact crDroid source"
     echo "- Not imported: OnePlus stock-kernel tree, vendor root stack, MGLO/ML-guided compiler profile"
   } >> "${GITHUB_STEP_SUMMARY:?}"
