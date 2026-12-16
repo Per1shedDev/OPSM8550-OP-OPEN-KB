@@ -59,6 +59,11 @@ install_wildkernels_bbg() {
   git -C "$bbg_dir" checkout -q --detach "$BBG_COMMIT"
   [[ "$(git -C "$bbg_dir" rev-parse HEAD)" == "$BBG_COMMIT" ]]
 
+  # The upstream Makefile tries to unshallow itself during Kbuild. The exact
+  # commit is already pinned; remove that network operation so compilation is
+  # deterministic and can proceed without fetching more history.
+  sed -i '/fetch --unshallow/d' "$bbg_dir/Makefile"
+
   grep -qF 'source "security/baseband-guard/Kconfig"' security/Kconfig || {
     python3 - <<'PY'
 from pathlib import Path
@@ -68,7 +73,7 @@ needle = "endmenu"
 i = s.rfind(needle)
 if i < 0:
     raise SystemExit("security/Kconfig has no endmenu insertion point")
-s = s[:i] + 'source "security/baseband-guard/Kconfig"\\n\\n' + s[i:]
+s = s[:i] + 'source "security/baseband-guard/Kconfig"\n\n' + s[i:]
 p.write_text(s)
 PY
   }
@@ -89,7 +94,7 @@ apply_wildkernels_source_patches() {
 
   # These three patches have explicit Android 13 / Linux 5.15 variants.
   # Keep them separate so an upstream context drift fails closed.
-  apply_wildkernels_patch "$patch_root/common/bbrv3/0001-net-tcp-backport-BBRv3-to-android13-5.15.patch" "BBRv3 / TCP PLB"
+  apply_wildkernels_patch "$patch_root/common/bbrv3/0001-net-tcp-backport-BBRv3-to-android13-5.15-lts.patch" "BBRv3 / TCP PLB"
   apply_wildkernels_patch "$patch_root/common/ntsync/ntsync_base.patch" "NTSync core"
   apply_wildkernels_patch "$patch_root/common/ntsync/ntsync_compat_android13-5.15.patch" "NTSync Android 13 / 5.15 compatibility"
   apply_wildkernels_patch "$patch_root/oneplus/0001-misc-oplus-sdp-900ma.patch" "OPLUS SDP 900 mA device-tree support"
