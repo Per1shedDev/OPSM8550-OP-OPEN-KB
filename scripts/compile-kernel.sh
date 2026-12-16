@@ -176,6 +176,7 @@ fi
 apply_ksu_uapi_backports
 
 apply_wildkernels_source_patches
+verify_wildkernels_power_source
 
 if [[ "$KSU_TYPE" == *zeromount* ]]; then
   : "${ZEROMOUNT_REPO:?}"
@@ -310,6 +311,10 @@ if [[ "$BUILD_MODE" == "Patch/config validation only" ]]; then
     # generate their config. This catches C/Kbuild/API drift before full Image.
     SMOKE_TARGETS+=(
       security/baseband-guard/
+      kernel/sched/fair.o
+      kernel/sched/topology.o
+      drivers/cpufreq/qcom-cpufreq-hw.o
+      drivers/opp/of.o
       drivers/misc/ntsync.o
       drivers/misc/oplus_sdp_900ma.o
       net/ipv4/tcp_bbr3.o
