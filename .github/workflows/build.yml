@@ -1,8 +1,34 @@
 name: Build OnePlus Kernel
 run-name: >-
-  ${{ inputs.build_profile }} | ${{ inputs.root_solution }} | ${{ inputs.build_mode }}${{ inputs.branch_mode == 'Build Android 16 + 17 (crDroid batch)' && ' | A16 + A17' || '' }}
+  ${{ inputs.build_profile }} | ${{ inputs.root_solution }}${{ inputs.root_addons != 'None' && format(' + {0}', inputs.root_addons) || '' }}${{ inputs.kernel_branch != 'Auto (recommended)' && format(' | {0}', inputs.kernel_branch) || '' }} | ${{ inputs.build_mode }}
 
 on:
+  workflow_call:
+    inputs:
+      build_profile:
+        required: true
+        type: string
+      kernel_branch:
+        type: string
+        default: Auto (recommended)
+      root_solution:
+        required: true
+        type: string
+      root_addons:
+        type: string
+        default: None
+      build_mode:
+        required: true
+        type: string
+      clang_choice:
+        type: string
+        default: Recommended (auto-select based on branch)
+      rom_gki_module_compat:
+        type: string
+        default: Strict GKI module checks (default)
+      op12_a16_source_commits:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       build_profile:
@@ -19,95 +45,55 @@ on:
           - SM8550 | OnePlus 11 | LunarisOS
           - SM8550 | OnePlus 11 / 12R | LineageOS (recommended)
           - SM8550 | OnePlus 11 / 12R | crDroid
-          - SM8550 | OnePlus Open | crDroid
           - SM8550 | OnePlus 12R | OnePlus official
           - SM8550 | OnePlus 12R | development
           - SM8550 | OnePlus 12R | Lunaris-AOSP
           - SM8650 | OnePlus 12 | OnePlus official
           - SM8650 | OnePlus 12 | LineageOS (recommended)
           - SM8650 | OnePlus 12 | crDroid
-      branch_mode:
-        description: Use the recommended branch, select one manually, or build both Android 16 and 17 (crDroid only)
-        required: true
-        type: choice
-        default: Use the recommended branch automatically
-        options:
-          - Use the recommended branch automatically
-          - I want to select the branch myself
-          - Build Android 16 + 17 (crDroid batch)
       kernel_branch:
-        description: Manual only; branch must exist in the selected source (LineageOS uses lineage-*, crDroid uses 17.0/16.0). Prefer automatic mode.
+        description: Auto-detect recommended branch, crDroid A16+A17 batch, or an active ROM branch (use Advanced workflow for legacy branches)
         required: true
         type: choice
-        default: "17.0"
+        default: Auto (recommended)
         options:
+          - Auto (recommended)
+          - Android 16 + 17 (crDroid batch)
           - "17.0"
           - "16.0"
-          - "15.0"
-          - "14.0"
-          - "13.0"
           - lineage-24.0
           - lineage-23.2
-          - lineage-23.1
-          - lineage-23.0
           - lineage-22.2
-          - lineage-22.1
-          - lineage-21
-          - lineage-20
           - seventeen
           - sixteen-qpr2
-          - sixteen-qpr1
-          - lunaris-16.2
-          - fifteen
           - oneplus/sm8450_v_15.0.0_oneplus_10_pro
           - oneplus/sm8550_v_15.0.0_oneplus11
           - oneplus/sm8650_v_15.0.0_oneplus12
-          - oneplus/sm8450_b_16.0_oneplus_10_pro
-          - oneplus/sm8550_b_16.0.0_oneplus_11
-          - oneplus/sm8550_b_16.0.0_oneplus_12r
-          - oneplus/sm8650_b_16.0.0_oneplus12
-      clang_choice:
-        description: Compiler preset; auto is safest for normal builds
-        required: true
-        type: choice
-        default: Recommended (auto-select based on branch)
-        options:
-          - Recommended (auto-select based on branch)
-          - clang-r596125 (Clang 22.0.2 / current AOSP mainline era)
-          - clang-r584948 (Android 17 / crDroid 13 era)
-          - clang-r563880c (Android 16 / LineageOS 23.2+ era)
-          - clang-r547379 (Android 16 / LineageOS 23.0 era)
-          - clang-r536225 (Android 15 / LineageOS 22.2 era)
-          - clang-r487747c (Android 14 / LineageOS 21 era)
-          - clang-r450784d (Android 13 / LineageOS 20 era)
-          - clang-r416183b1 (Android 12 / LineageOS 19.1 era)
       root_solution:
-        description: KernelSU / root add-on preset; batch options build three related variants
+        description: Root engine (or 3-variant batch)
         required: true
         type: choice
         default: No root changes
         options:
-          - Build all 3 featured SUSFS variants (batch)
-          - Build all 3 ZeroMount variants (batch)
           - No root changes
-          - Official KernelSU
           - KernelSU-Next
-          - KernelSU-Next + SUSFS
-          - KernelSU-Next + SUSFS + NoMount (experimental)
-          - KernelSU-Next + SUSFS + ZeroMount (experimental)
-          - KowSU
-          - FinaSU (experimental)
-          - FinaSU + SUSFS (experimental)
-          - FinaSU + NoMount (experimental)
-          - FinaSU + SUSFS + NoMount (experimental)
-          - SukiSU Ultra + KPM (experimental)
-          - SukiSU Ultra + SUSFS + KPM (experimental)
-          - SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)
-          - SukiSU Ultra + SUSFS + NoMount + KPM (experimental)
           - BakaSU
-          - BakaSU + SUSFS
-          - BakaSU + SUSFS + ZeroMount (experimental)
-          - BakaSU + SUSFS + NoMount (experimental)
+          - SukiSU + KPM (experimental)
+          - FinaSU (experimental)
+          - Official KernelSU
+          - KowSU
+          - Batch (SukiSU + BakaSU + KernelSU-Next)
+      root_addons:
+        description: Optional SUSFS / mount add-on for compatible root engines (keep None for No root / Official / KowSU)
+        required: true
+        type: choice
+        default: None
+        options:
+          - None
+          - SUSFS
+          - SUSFS + NoMount (experimental)
+          - SUSFS + ZeroMount (experimental)
+          - NoMount only (FinaSU experimental)
       build_mode:
         description: Validate quickly, keep an artifact, or also publish a release
         required: true
@@ -117,18 +103,6 @@ on:
           - Patch/config validation only
           - Full build (artifact only)
           - Full build and publish release
-      rom_gki_module_compat:
-        description: OP12 crDroid only; allow the ROM's system_dlkm modules with a custom Image (reduces GKI module protection)
-        required: true
-        type: choice
-        default: Strict GKI module checks (default)
-        options:
-          - Strict GKI module checks (default)
-          - Use existing ROM system_dlkm modules (experimental)
-      op12_a16_source_commits:
-        description: "Optional for manual OP12 crDroid 16.0 builds: full kernel SHA, then full modules SHA, separated by a space"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -141,6 +115,7 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       expected_packages: ${{ steps.plan.outputs.expected_packages }}
+      source_matrix: ${{ steps.plan.outputs.source_matrix }}
 
     steps:
       - name: Checkout pipeline
@@ -152,19 +127,47 @@ jobs:
         id: plan
         env:
           INPUT_BUILD_PROFILE: ${{ inputs.build_profile }}
-          INPUT_BRANCH_MODE: ${{ inputs.branch_mode }}
           INPUT_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
-          INPUT_CLANG_CHOICE: ${{ inputs.clang_choice }}
+          INPUT_CLANG_CHOICE: ${{ inputs.clang_choice || 'Recommended (auto-select based on branch)' }}
+          INPUT_ROOT_SOLUTION: ${{ inputs.root_solution }}
+          INPUT_ROOT_ADDONS: ${{ inputs.root_addons || 'None' }}
           INPUT_BUILD_MODE: ${{ inputs.build_mode }}
-          INPUT_ROM_GKI_MODULE_COMPAT: ${{ inputs.rom_gki_module_compat }}
-          INPUT_OP12_A16_SOURCE_COMMITS: ${{ inputs.op12_a16_source_commits }}
-          MATRIX_KERNEL_BRANCHES: ${{ inputs.branch_mode == 'Build Android 16 + 17 (crDroid batch)' && '["16.0","17.0"]' || '["selected"]' }}
-          MATRIX_ROOT_SOLUTIONS: ${{ inputs.root_solution == 'Build all 3 featured SUSFS variants (batch)' && '["SukiSU Ultra + SUSFS + NoMount + KPM (experimental)","BakaSU + SUSFS + NoMount (experimental)","KernelSU-Next + SUSFS + NoMount (experimental)"]' || inputs.root_solution == 'Build all 3 ZeroMount variants (batch)' && '["SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)","BakaSU + SUSFS + ZeroMount (experimental)","KernelSU-Next + SUSFS + ZeroMount (experimental)"]' || format('["{0}"]', inputs.root_solution) }}
+          INPUT_ROM_GKI_MODULE_COMPAT: ${{ inputs.rom_gki_module_compat || 'Strict GKI module checks (default)' }}
+          INPUT_OP12_A16_SOURCE_COMMITS: ${{ inputs.op12_a16_source_commits || '' }}
         run: bash scripts/plan-build.sh
+
+  sources:
+    name: Share source packs (${{ matrix.kernel_branch }})
+    needs: plan
+    if: vars.KERNEL_SHARE_SOURCES == 'true' && needs.plan.outputs.source_matrix != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.source_matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch locked source objects
+        env:
+          SOURCE_LOCK: ${{ toJSON(matrix.lock) }}
+        run: bash scripts/pack-sources.sh
+      - name: Share Git packs for this branch
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sources-${{ github.run_attempt }}-${{ matrix.kernel_branch }}
+          path: source-packs/*.pack
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   build:
     name: Build ${{ matrix.root_solution }}${{ matrix.kernel_branch != 'selected' && format(' | {0}', matrix.kernel_branch) || '' }}
-    needs: plan
+    needs: [plan, sources]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -172,7 +175,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix).include }}
     concurrency:
-      group: kernel-ci-${{ github.ref_name }}-${{ inputs.build_profile }}-${{ matrix.root_solution }}-${{ matrix.kernel_branch }}-${{ inputs.branch_mode }}-${{ inputs.kernel_branch }}-${{ inputs.clang_choice }}-${{ inputs.rom_gki_module_compat }}-${{ inputs.op12_a16_source_commits }}-${{ inputs.build_mode }}-${{ inputs.build_mode == 'Full build and publish release' && github.run_id || '' }}
+      group: kernel-ci-${{ github.ref_name }}-${{ inputs.build_profile }}-${{ matrix.root_solution }}-${{ matrix.kernel_branch }}-${{ inputs.kernel_branch }}-${{ inputs.clang_choice || 'Recommended (auto-select based on branch)' }}-${{ inputs.rom_gki_module_compat || 'Strict GKI module checks (default)' }}-${{ inputs.op12_a16_source_commits || '' }}-${{ inputs.build_mode }}-${{ inputs.build_mode == 'Full build and publish release' && github.run_id || '' }}
       cancel-in-progress: true
 
     env:
@@ -190,12 +193,14 @@ jobs:
           INPUT_BUILD_PROFILE: ${{ inputs.build_profile }}
           INPUT_BRANCH_MODE: manual
           INPUT_KERNEL_BRANCH: ${{ matrix.lock.KERNEL_BRANCH }}
+          PLANNED_ROOT_COMMIT: ${{ matrix.ksu_commit }}
+          PLANNED_NOMOUNT_COMMIT: ${{ matrix.nomount_commit }}
           SOURCE_LOCK: ${{ toJSON(matrix.lock) }}
           INPUT_ANDROID_BATCH_BUILD: ${{ matrix.kernel_branch != 'selected' && '1' || '0' }}
-          INPUT_CLANG_CHOICE: ${{ inputs.clang_choice }}
+          INPUT_CLANG_CHOICE: ${{ inputs.clang_choice || 'Recommended (auto-select based on branch)' }}
           INPUT_ROOT_SOLUTION: ${{ matrix.root_solution }}
           INPUT_BUILD_MODE: ${{ inputs.build_mode }}
-          INPUT_ROM_GKI_MODULE_COMPAT: ${{ inputs.rom_gki_module_compat }}
+          INPUT_ROM_GKI_MODULE_COMPAT: ${{ inputs.rom_gki_module_compat || 'Strict GKI module checks (default)' }}
         run: |
           export RESOLVED_SOURCE_FILE="$RUNNER_TEMP/sources.env"
           jq -er 'to_entries[] | "\(.key)=\(.value)"' <<< "$SOURCE_LOCK" > "$RESOLVED_SOURCE_FILE"
@@ -204,16 +209,28 @@ jobs:
       - name: Set build metadata
         id: metadata
         env:
-          BUILD_INPUT_HASH: ${{ hashFiles('scripts/resolve-profile.sh', 'scripts/compile-kernel.sh', 'scripts/lib/*.sh', 'scripts/patches/*.patch', 'scripts/download-clang.sh') }}
+          BUILD_INPUT_HASH: ${{ hashFiles('scripts/config/pins.json', 'scripts/config/profiles.json', 'scripts/resolve-profile.sh', 'scripts/compile-kernel.sh', 'scripts/lib/pins.sh', 'scripts/lib/profile-data.sh', 'scripts/lib/root-source.sh', 'scripts/lib/finasu-release.sh', 'scripts/lib/finasu-manager.sh', 'scripts/lib/finasu-integration.sh', 'scripts/lib/kernel-helpers.sh', 'scripts/lib/ksu-setup.sh', 'scripts/lib/ksu-uapi.sh', 'scripts/lib/susfs-apply.sh', 'scripts/lib/nomount-setup.sh', 'scripts/lib/zeromount-setup.sh', 'scripts/patches/*.patch', 'scripts/download-clang.sh') }}
         run: bash scripts/set-build-metadata.sh
 
+      - name: Set Clang cache prefix
+        if: inputs.build_mode != 'Patch/config validation only'
+        env:
+          CLANG_CACHE_PREFIX: ${{ runner.os }}-aosp-clang-v4-${{ steps.resolve.outputs.clang_version }}-${{ steps.resolve.outputs.clang_pin_hash }}-${{ hashFiles('scripts/download-clang.sh') }}-
+        run: echo "CLANG_CACHE_PREFIX=$CLANG_CACHE_PREFIX" >> "$GITHUB_ENV"
+
+      # Restore the newest snapshot. A repaired toolchain needs a fresh immutable key.
       - name: Restore AOSP Clang cache
         id: clang-cache
         if: inputs.build_mode != 'Patch/config validation only'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: toolchains/${{ steps.resolve.outputs.clang_version }}
-          key: ${{ runner.os }}-aosp-clang-v2-${{ steps.resolve.outputs.clang_version }}-${{ hashFiles('scripts/download-clang.sh') }}
+          key: ${{ env.CLANG_CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ env.CLANG_CACHE_PREFIX }}
+
+      - name: Start ccache timer
+        if: inputs.build_mode != 'Patch/config validation only'
+        run: echo "RESTORE_STARTED=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Restore ccache
         id: ccache-restore
@@ -225,6 +242,11 @@ jobs:
           restore-keys: |
             ${{ env.CCACHE_WEEK }}
             ${{ env.CCACHE_KEY_PREFIX }}-
+            ${{ env.CCACHE_SHARED_PREFIX }}-
+
+      - name: Report ccache restore duration
+        if: inputs.build_mode != 'Patch/config validation only'
+        run: echo "- ccache restore took $(($(date +%s) - RESTORE_STARTED))s" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore AnyKernel3 cache
         if: inputs.build_mode != 'Patch/config validation only'
@@ -235,62 +257,75 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-anykernel3-
 
-      - name: Clone kernel source
-        run: |
-          trap 'echo "- Source checkout took ${SECONDS}s" >> "$GITHUB_STEP_SUMMARY"' EXIT
-          bash scripts/clone-sources.sh
-
-      - name: Download AOSP Clang
-        if: inputs.build_mode != 'Patch/config validation only' && steps.clang-cache.outputs.cache-hit != 'true'
-        run: |
-          trap 'echo "- Clang download took ${SECONDS}s" >> "$GITHUB_STEP_SUMMARY"' EXIT
-          bash scripts/download-clang.sh
-
-      - name: Install build dependencies
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
-            bc \
-            bison \
-            build-essential \
-            ccache \
-            clang \
-            cpio \
-            curl \
-            dwarves \
-            flex \
-            gcc-aarch64-linux-gnu \
-            git \
-            jq \
-            libdw-dev \
-            libelf-dev \
-            libssl-dev \
-            lld \
-            llvm \
-            lz4 \
-            python3 \
-            rsync \
-            zip
-
-      - name: Validate AOSP Clang
-        if: inputs.build_mode != 'Patch/config validation only'
-        run: |
-          set -euo pipefail
-          test -x "${GITHUB_WORKSPACE}/toolchains/${CLANG_VERSION}/bin/clang"
-          test -x "${GITHUB_WORKSPACE}/toolchains/${CLANG_VERSION}/bin/llvm-nm"
-          "${GITHUB_WORKSPACE}/toolchains/${CLANG_VERSION}/bin/clang" --version | head -n 1
-
-      - name: Apply integrations and build
-        id: compile
-        run: bash "${GITHUB_WORKSPACE}/scripts/compile-kernel.sh"
-
       - name: Cache verified packaging tools
-        if: inputs.build_mode != 'Patch/config validation only' && (env.SOC == 'sm8650' || contains(matrix.ksu_type, 'KPM'))
+        if: inputs.build_mode != 'Patch/config validation only' && (steps.resolve.outputs.soc == 'sm8650' || steps.resolve.outputs.enable_kpm == '1')
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .packaging-tools
-          key: magisk-apk-${{ hashFiles('scripts/make-anykernel-zip.sh') }}
+          key: packaging-tools-v1-${{ steps.resolve.outputs.packaging_tools_key }}
+
+      - name: Restore optional source packs
+        id: packs
+        if: needs.sources.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sources-${{ github.run_attempt }}-${{ matrix.kernel_branch }}
+          path: source-packs
+
+      - name: Prepare sources and compiler
+        id: prepare
+        env:
+          SOURCE_PACK_DIR: ${{ steps.packs.outcome == 'success' && 'source-packs' || '' }}
+        run: |
+          bash scripts/prepare-build-inputs.sh
+          if [[ -n "$SOURCE_PACK_DIR" ]]; then
+            rm -f "source-packs/$KERNEL_COMMIT.pack" "source-packs/$MODULES_COMMIT.pack"
+          fi
+
+      - name: Cache newly validated Clang
+        if: steps.prepare.outputs.clang_downloaded == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: toolchains/${{ steps.resolve.outputs.clang_version }}
+          key: ${{ steps.clang-cache.outputs.cache-primary-key }}
+
+      - name: Install build dependencies
+        run: |
+          deps=(
+            bc
+            bison
+            build-essential
+            ccache
+            curl
+            dwarves
+            flex
+            git
+            jq
+            libdw-dev
+            libelf-dev
+            libssl-dev
+            python3
+            rsync
+          )
+          if [[ "$BUILD_MODE" == 'Patch/config validation only' ]]; then
+            deps+=(clang lld llvm)
+          else
+            deps+=(cpio lz4 zip)
+            if [[ "${ENABLE_KPM:-0}" == 1 && "${KPM_ABI_VERSION:-}" == 2 ]]; then
+              deps+=(gcc-aarch64-linux-gnu)
+            fi
+          fi
+          bash scripts/install-dependencies.sh "${deps[@]}"
+
+      - name: Apply integrations and build
+        id: compile
+        env:
+          CCACHE_COMPRESSLEVEL: ${{ vars.KERNEL_CCACHE_LEVEL || '6' }}
+          CCACHE_MAXSIZE: ${{ vars.KERNEL_CCACHE_SIZE || '2G' }}
+          CACHE_RESTORE_KIND: ${{ steps.ccache-restore.outputs.cache-hit == 'true' && 'exact' || steps.ccache-restore.outputs.cache-matched-key != '' && 'fallback' || 'cold' }}
+          KPM_CACHE_DIR: ${{ github.workspace }}/.packaging-tools
+        run: bash "${GITHUB_WORKSPACE}/scripts/compile-kernel.sh"
 
       - name: Make device-checked AnyKernel3 package
         id: package
@@ -346,8 +381,15 @@ jobs:
 
       - name: Check for cached objects
         id: cache-check
+        env:
+          RESTORED_KEY: ${{ steps.ccache-restore.outputs.cache-matched-key }}
         if: always() && !startsWith(steps.ccache-restore.outputs.cache-matched-key, env.CCACHE_WEEK) && inputs.build_mode != 'Patch/config validation only' && steps.compile.outcome == 'success' && steps.ccache-restore.outputs.cache-hit != 'true'
         run: |
+          # A previous week may already hold this exact input snapshot.
+          if [[ "${RESTORED_KEY##*-sources-}" == "${CCACHE_KEY##*-sources-}" ]]; then
+            echo "Reusing the existing snapshot for unchanged inputs."
+            exit 0
+          fi
           if [[ -d .ccache && -n "$(find .ccache -type f -name '*R' -print -quit)" ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
@@ -361,7 +403,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: inputs.build_mode == 'Full build and publish release'
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && inputs.build_mode == 'Full build and publish release' }}
     needs: [plan, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -371,7 +413,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_NAME: ${{ inputs.build_profile }} | ${{ inputs.root_solution }}${{ inputs.branch_mode == 'Build Android 16 + 17 (crDroid batch)' && ' | A16 + A17' || '' }} | r${{ github.run_number }}
+      RELEASE_NAME: ${{ inputs.build_profile }} | ${{ inputs.root_solution }}${{ (inputs.root_addons || 'None') != 'None' && format(' + {0}', inputs.root_addons) || '' }}${{ inputs.kernel_branch == 'Android 16 + 17 (crDroid batch)' && ' | A16 + A17' || (inputs.kernel_branch != 'Auto (recommended)' && format(' | {0}', inputs.kernel_branch) || '') }} | r${{ github.run_number }}
 
     steps:
       - name: Checkout release staging script

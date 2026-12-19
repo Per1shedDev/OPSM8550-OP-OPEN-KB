@@ -40,7 +40,7 @@ git_resolve_branch_commit() {
     status=$?
     if [[ "$status" -eq 2 ]]; then
       echo "::error::Branch '$branch' was not found in $repo" >&2
-      echo "::error::Select 'Use the recommended branch automatically', or choose a branch that exists in the selected source. LineageOS uses lineage-* branch names; the shared manual menu also contains branches for other sources." >&2
+      echo "::error::Select 'Auto (recommended)', or choose a branch that exists in the selected source. LineageOS uses lineage-* branch names; the shared branch menu also contains branches for other sources." >&2
     else
       echo "::error::Could not query branch '$branch' in $repo; check the upstream connection and repository access." >&2
     fi
@@ -64,4 +64,30 @@ git_fetch_retry() {
   done
 
   return 1
+}
+
+git_checkout_pinned_commit() {
+  local repo="$1"
+  local commit="$2"
+  local dest="$3"
+  local label="${4:-repository}"
+
+  if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "::error::Invalid pinned commit for ${label}: ${commit}" >&2
+    return 1
+  fi
+
+  rm -rf "$dest"
+  mkdir -p "$(dirname "$dest")"
+  git init -q "$dest"
+  git -C "$dest" remote add origin "$repo"
+  git_fetch_retry "$dest" --depth=1 --no-tags origin "$commit" || {
+    echo "::error::Failed to fetch ${label} commit '${commit}': ${repo}" >&2
+    return 1
+  }
+  git -C "$dest" checkout -q --detach FETCH_HEAD
+  if [[ "$(git -C "$dest" rev-parse HEAD)" != "$commit" ]]; then
+    echo "::error::${label} checkout does not match resolved commit '${commit}'." >&2
+    return 1
+  fi
 }

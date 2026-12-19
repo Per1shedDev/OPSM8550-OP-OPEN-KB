@@ -13,7 +13,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${SCRIPT_DIR}/lib/finasu-release.sh"
 
 : "${INPUT_BUILD_PROFILE:?}"
-: "${INPUT_BRANCH_MODE:?}"
 : "${INPUT_CLANG_CHOICE:?}"
 : "${INPUT_ROOT_SOLUTION:?}"
 : "${INPUT_BUILD_MODE:?}"
@@ -21,13 +20,41 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${GITHUB_OUTPUT:?}"
 : "${GITHUB_STEP_SUMMARY:?}"
 
+INPUT_BRANCH_MODE="${INPUT_BRANCH_MODE:-}"
 INPUT_KERNEL_BRANCH="${INPUT_KERNEL_BRANCH:-}"
+INPUT_ROOT_ADDONS="${INPUT_ROOT_ADDONS:-}"
 INPUT_ROM_GKI_MODULE_COMPAT="${INPUT_ROM_GKI_MODULE_COMPAT:-Strict GKI module checks (default)}"
+
+if [[ -z "$INPUT_BRANCH_MODE" ]]; then
+  case "$INPUT_KERNEL_BRANCH" in
+    ""|"Auto (recommended)"|"Use the recommended branch automatically")
+      INPUT_BRANCH_MODE="Use the recommended branch automatically"
+      ;;
+    "Android 16 + 17 (crDroid batch)"|"Build Android 16 + 17 (crDroid batch)")
+      INPUT_BRANCH_MODE="$INPUT_KERNEL_BRANCH"
+      ;;
+    *)
+      INPUT_BRANCH_MODE="manual"
+      ;;
+  esac
+elif [[ "$INPUT_BRANCH_MODE" == "Auto (recommended)" ]]; then
+  INPUT_BRANCH_MODE="Use the recommended branch automatically"
+fi
+
+if [[ -n "$INPUT_ROOT_ADDONS" || "$INPUT_ROOT_SOLUTION" == "SukiSU + KPM (experimental)" || "$INPUT_ROOT_SOLUTION" == "Batch (SukiSU + BakaSU + KernelSU-Next)" ]]; then
+  expanded_roots="$(expand_root_selection "$INPUT_ROOT_SOLUTION" "${INPUT_ROOT_ADDONS:-None}")"
+  if [[ "$(jq -er 'length' <<< "$expanded_roots")" != 1 ]]; then
+    echo '::error::Batch root presets must be expanded by the workflow plan step.'
+    exit 1
+  fi
+  INPUT_ROOT_SOLUTION="$(jq -er '.[0]' <<< "$expanded_roots")"
+fi
 
 resolve_build_profile "$INPUT_BUILD_PROFILE"
 resolve_root_solution "$INPUT_ROOT_SOLUTION"
 ANDROID_BATCH_BUILD="${INPUT_ANDROID_BATCH_BUILD:-0}"
-if [[ "$INPUT_BRANCH_MODE" == 'Build Android 16 + 17 (crDroid batch)' ]]; then
+if [[ "$INPUT_BRANCH_MODE" == 'Build Android 16 + 17 (crDroid batch)' ||
+      "$INPUT_BRANCH_MODE" == 'Android 16 + 17 (crDroid batch)' ]]; then
   echo '::error::Android batch mode must be expanded into 16.0/17.0 jobs by the workflow matrix.'
   exit 1
 fi
@@ -115,6 +142,7 @@ if [[ "$KERNEL_SOURCE" == OnePlusOSS && "$KERNEL_BRANCH" == oneplus/sm8550_b_16.
 fi
 
 MODULES_BRANCH="${MODULES_BRANCH_OVERRIDE:-$KERNEL_BRANCH}"
+infer_android_versions "$KERNEL_BRANCH"
 
 OP12_A16_SOURCE_COMMITS="${INPUT_OP12_A16_SOURCE_COMMITS:-}"
 if [[ -n "$OP12_A16_SOURCE_COMMITS" ]]; then
@@ -146,6 +174,10 @@ elif [[ -n "${RESOLVED_SOURCE_FILE:-}" ]]; then
     echo "::error::Resolved upstream sources do not match $PROFILE_ID ($KERNEL_BRANCH / $MODULES_BRANCH)."
     exit 1
   fi
+  if [[ "${source_lock[SUPPORTED_ANDROID_VERSIONS]-missing}" != "$SUPPORTED_ANDROID_VERSIONS" ]]; then
+    echo "::error::Planned Android target differs from ROM branch '$KERNEL_BRANCH'."
+    exit 1
+  fi
   KERNEL_COMMIT="${source_lock[KERNEL_COMMIT]}"
   MODULES_COMMIT="${source_lock[MODULES_COMMIT]}"
 else
@@ -155,157 +187,51 @@ else
 fi
 
 resolve_clang_version "$INPUT_CLANG_CHOICE" "$KERNEL_BRANCH"
-infer_android_versions "$KERNEL_BRANCH"
 if [[ -z "$SUPPORTED_ANDROID_VERSIONS" ]]; then
-  echo "::warning::Android version could not be inferred from '$KERNEL_BRANCH'; package version checking will be disabled."
-fi
-
-KSU_REPO=""
-KSU_REF=""
-KSU_COMMIT=""
-case "$KSU_TYPE" in
-  None) ;;
-  Official-KernelSU)
-    KSU_REPO="https://github.com/tiann/KernelSU.git"
-    KSU_REF="main"
-    ;;
-  KernelSU-Next)
-    KSU_REPO="https://github.com/KernelSU-Next/KernelSU-Next.git"
-    KSU_REF="dev"
-    ;;
-  KernelSU-Next-with-susfs|KernelSU-Next-with-susfs-nomount|KernelSU-Next-with-susfs-zeromount)
-    KSU_REPO="https://github.com/pershoot/KernelSU-Next.git"
-    KSU_REF="dev-susfs"
-    KSU_COMMIT="980cce072b9f62406de0779b30b9632e8e0fcd25"
-    if [[ "$KSU_TYPE" == *zeromount ]]; then
-      KSU_COMMIT="83349468baf83112f7ed327d6f41ed443f443058"
-    fi
-    ;;
-  KowSU)
-    KSU_REPO="https://github.com/KOWX712/KernelSU.git"
-    KSU_REF="master"
-    ;;
-  FinaSU|FinaSU-with-susfs|FinaSU-with-nomount|FinaSU-with-susfs-nomount)
-    KSU_REPO="https://github.com/LyraVoid/FinaSU.git"
-    KSU_REF="$FINASU_RELEASE"
-    KSU_COMMIT="$FINASU_COMMIT"
-    ;;
-  SukiSU-Ultra-with-KPM|SukiSU-Ultra-with-susfs-KPM|SukiSU-Ultra-with-susfs-nomount-KPM|SukiSU-Ultra-with-susfs-zeromount-KPM)
-    KSU_REPO="https://github.com/SukiSU-Nova/SukiSU-Nova.git"
-    case "$KSU_TYPE" in
-      *zeromount*)
-        # ZeroMount still targets the v2.3.0 VFS patch layout.
-        KSU_REF="7fbbb1f12e2410b69c8ebf958be84f165b8d0c93"
-        KSU_COMMIT="$KSU_REF"
-        ;;
-      *susfs*)
-        KSU_REF="builtin-new"
-        KSU_COMMIT="5a3ec4145059ed2c4f22c70a16a28a616e104c33"
-        ;;
-      *)
-        KSU_REF="v3.0.0"
-        KSU_COMMIT="c60f21b9e00e35e898f8d21e0612465b76b9beec"
-        ;;
-    esac
-    ;;
-  BakaSU*)
-    KSU_REPO="https://github.com/Baka-SU/BakaSU.git"
-    KSU_REF="main"
-    if [[ "$KSU_TYPE" == *susfs* ]]; then
-      if [[ "$KSU_TYPE" == *zeromount* ]]; then
-        KSU_REF="fa8311f632a215b5381ec644627c6198d1e8a13e"
-        KSU_COMMIT="$KSU_REF"
-      else
-        KSU_COMMIT="dca70aefe5dc9e3abc09f2998ac643ffc83fd60f"
-      fi
-    fi
-    ;;
-esac
-
-if [[ -n "$KSU_REPO" && -z "$KSU_COMMIT" ]]; then
-  KSU_COMMIT="$(git_ls_remote_retry --exit-code "$KSU_REPO" "refs/heads/${KSU_REF}" \
-    | awk 'NR == 1 {print $1}')"
-  if [[ ! "$KSU_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "::error::Could not resolve $KSU_REPO branch '$KSU_REF' to a commit."
+  if [[ "$INPUT_BUILD_MODE" != 'Patch/config validation only' ]]; then
+    echo "::error::Unknown Android version for '$KERNEL_BRANCH'. Select a recognized ROM branch before packaging."
     exit 1
   fi
+  echo "::warning::Unknown Android version for '$KERNEL_BRANCH'. Only patch/config validation is available."
 fi
 
-SUSFS_REPO="https://gitlab.com/simonpunk/susfs4ksu.git"
-SUSFS_REF=""
-SUSFS_COMMIT=""
-SUSFS_PATCH_FILE=""
-SUSFS_MIN_VERSION=""
-if [[ "$KSU_TYPE" == *susfs* ]]; then
-  SUSFS_MIN_VERSION="2.3.0"
-  resolve_susfs_settings "$SOC" "$KERNEL_BRANCH"
-  case "$KSU_TYPE" in
-    FinaSU-with-susfs|FinaSU-with-susfs-nomount)
-      SUSFS_MIN_VERSION="2.4.0"
-      SUSFS_COMMIT="$(finasu_susfs_commit "$SUSFS_REF")"
-      ;;
-    KernelSU-Next-with-susfs-zeromount)
-      SUSFS_COMMIT="$(kernelsu_next_zeromount_susfs_commit "$SUSFS_REF")"
-      ;;
-    KernelSU-Next-with-susfs*)
-      SUSFS_MIN_VERSION="2.4.0"
-      SUSFS_COMMIT="$(susfs_v24_commit "$SUSFS_REF")"
-      ;;
-    SukiSU-Ultra-with-susfs-KPM|SukiSU-Ultra-with-susfs-nomount-KPM|BakaSU-with-susfs|BakaSU-with-susfs-nomount)
-      SUSFS_MIN_VERSION="2.4.0"
-      SUSFS_COMMIT="$(susfs_v24_commit "$SUSFS_REF")"
-      ;;
-    SukiSU-Ultra-with-susfs-zeromount-KPM|BakaSU-with-susfs-zeromount)
-      SUSFS_COMMIT="$(su_session_compatible_susfs_commit "$SUSFS_REF")"
-      echo "::notice::Using su-session-compatible SUSFS v2.3.0 commit $SUSFS_COMMIT for $SUSFS_REF ($KSU_TYPE)."
-      ;;
-  esac
-  if [[ ! "$SUSFS_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "::error::Could not resolve susfs branch '$SUSFS_REF' to a commit."
+# shellcheck source=lib/root-source.sh
+. "$SCRIPT_DIR/lib/root-source.sh"
+root_source "$KSU_TYPE"
+if [[ -n "${PLANNED_ROOT_COMMIT+x}" ]]; then
+  if [[ -z "$KSU_REPO" && -n "$PLANNED_ROOT_COMMIT" ]] ||
+     [[ -n "$KSU_REPO" && ! "$PLANNED_ROOT_COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
+     [[ -n "$KSU_COMMIT" && "$PLANNED_ROOT_COMMIT" != "$KSU_COMMIT" ]]; then
+    echo "::error::Invalid planned root revision for $KSU_TYPE"
     exit 1
   fi
+  KSU_COMMIT="$PLANNED_ROOT_COMMIT"
+elif [[ -n "$KSU_REPO" && -z "$KSU_COMMIT" ]]; then
+  KSU_COMMIT="$(git_resolve_branch_commit "$KSU_REPO" "$KSU_REF")"
 fi
 
-ZEROMOUNT_REPO="https://github.com/troy896/Super-Builders.git"
-ZEROMOUNT_COMMIT=""
-ZEROMOUNT_GKI_TAG=""
-if [[ "$KSU_TYPE" == *zeromount* ]]; then
-  ZEROMOUNT_COMMIT="2978dcad87dc7055e2e4596c603313c553a9a4b4"
-  ZEROMOUNT_GKI_TAG="${SUSFS_REF#gki-}"
-  case "$ZEROMOUNT_GKI_TAG" in
-    android13-5.10|android13-5.15|android14-5.15|android14-6.1) ;;
-    *)
-      echo "::error::No ZeroMount patch mapping exists for SUSFS target '$SUSFS_REF'."
-      exit 1
-      ;;
-  esac
-fi
+resolve_integration_pins "$SOC" "$KERNEL_BRANCH"
 
-NOMOUNT_REPO="https://github.com/maxsteeel/nomount.git"
-NOMOUNT_REF=""
-NOMOUNT_COMMIT=""
-if [[ "$KSU_TYPE" == *nomount* ]]; then
-  if [[ "$KSU_TYPE" == FinaSU* ]]; then
-    # Match the Manager/ksud wire ABI with FinaSU's vendored driver.
-    NOMOUNT_REPO="$KSU_REPO"
-    NOMOUNT_REF="$FINASU_RELEASE:userspace/nomount"
-    NOMOUNT_COMMIT="$FINASU_COMMIT"
-  else
-    NOMOUNT_REF="master"
-    NOMOUNT_COMMIT="$(git_ls_remote_retry --exit-code "$NOMOUNT_REPO" "refs/heads/${NOMOUNT_REF}" \
-      | awk 'NR == 1 {print $1}')"
-  fi
-  if [[ ! "$NOMOUNT_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "::error::Could not resolve NoMount branch '$NOMOUNT_REF' to a commit."
+nomount_source "$KSU_TYPE"
+if [[ -n "${PLANNED_NOMOUNT_COMMIT+x}" ]]; then
+  if [[ -z "$NOMOUNT_REF" && -n "$PLANNED_NOMOUNT_COMMIT" ]] ||
+     [[ -n "$NOMOUNT_REF" && ! "$PLANNED_NOMOUNT_COMMIT" =~ ^[0-9a-f]{40}$ ]] ||
+     [[ -n "$NOMOUNT_COMMIT" && "$PLANNED_NOMOUNT_COMMIT" != "$NOMOUNT_COMMIT" ]]; then
+    echo "::error::Invalid planned NoMount revision for $KSU_TYPE"
     exit 1
   fi
+  NOMOUNT_COMMIT="$PLANNED_NOMOUNT_COMMIT"
+elif [[ -n "$NOMOUNT_REF" && -z "$NOMOUNT_COMMIT" ]]; then
+  NOMOUNT_COMMIT="$(git_resolve_branch_commit "$NOMOUNT_REPO" "$NOMOUNT_REF")"
 fi
 
 # Kernel-SU/AnyKernel3 disappeared on 2026-09-15 and made every matrix entry
 # fail during profile resolution. Use the canonical upstream and pin the tested
 # revision so packaging does not change underneath otherwise identical builds.
-ANYKERNEL_REPO="https://github.com/osm0sis/AnyKernel3.git"
-ANYKERNEL_COMMIT="41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1"
+ANYKERNEL_REPO="$ANYKERNEL_PIN_REPO"
+ANYKERNEL_COMMIT="$ANYKERNEL_PIN_COMMIT"
+CLANG_PIN_HASH="$(clang_pin_url_hash "$CLANG_VERSION")"
+PACKAGING_TOOLS_KEY="$(packaging_tools_cache_key)"
 
 case "$KERNEL_SOURCE" in
   OnePlusOSS)
@@ -363,7 +289,15 @@ esac
   echo "KERNEL_COMMIT=$KERNEL_COMMIT"
   echo "MODULES_COMMIT=$MODULES_COMMIT"
   echo "CLANG_VERSION=$CLANG_VERSION"
+  echo "CLANG_PIN_HASH=$CLANG_PIN_HASH"
+  echo "PACKAGING_TOOLS_KEY=$PACKAGING_TOOLS_KEY"
   echo "KSU_TYPE=$KSU_TYPE"
+  echo "ROOT_FLAVOR=$ROOT_FLAVOR"
+  echo "ENABLE_SUSFS=$ENABLE_SUSFS"
+  echo "ENABLE_NOMOUNT=$ENABLE_NOMOUNT"
+  echo "ENABLE_ZEROMOUNT=$ENABLE_ZEROMOUNT"
+  echo "ENABLE_KPM=$ENABLE_KPM"
+  echo "KPM_ABI_VERSION=$KPM_ABI_VERSION"
   echo "KSU_REPO=$KSU_REPO"
   echo "KSU_REF=$KSU_REF"
   echo "KSU_COMMIT=$KSU_COMMIT"
@@ -403,7 +337,15 @@ esac
   echo "kernel_commit=$KERNEL_COMMIT"
   echo "modules_commit=$MODULES_COMMIT"
   echo "clang_version=$CLANG_VERSION"
+  echo "clang_pin_hash=$CLANG_PIN_HASH"
+  echo "packaging_tools_key=$PACKAGING_TOOLS_KEY"
   echo "ksu_type=$KSU_TYPE"
+  echo "root_flavor=$ROOT_FLAVOR"
+  echo "enable_susfs=$ENABLE_SUSFS"
+  echo "enable_nomount=$ENABLE_NOMOUNT"
+  echo "enable_zeromount=$ENABLE_ZEROMOUNT"
+  echo "enable_kpm=$ENABLE_KPM"
+  echo "kpm_abi_version=$KPM_ABI_VERSION"
   echo "rom_gki_module_compat=$ROM_GKI_MODULE_COMPAT"
   echo "ksu_commit=$KSU_COMMIT"
   echo "susfs_ref=$SUSFS_REF"
@@ -437,12 +379,12 @@ esac
   if [[ -n "$SUPPORTED_ANDROID_VERSIONS" ]]; then
     echo "- Android package check: $SUPPORTED_ANDROID_VERSIONS"
   else
-    echo "- Android package check: disabled (branch could not be inferred)"
+    echo "- Android package check: unavailable (unknown ROM branch)"
   fi
   if [[ -n "$KSU_COMMIT" ]]; then
     echo "- KernelSU commit: \`${KSU_COMMIT}\` ($KSU_REF)"
   fi
-  if [[ "$KSU_TYPE" == FinaSU* ]]; then
+  if [[ "$ROOT_FLAVOR" == finasu ]]; then
     echo "- FinaSU manager: [$FINASU_MANAGER_APK]($FINASU_MANAGER_URL)"
     echo "- Manager APK SHA-256: \`$FINASU_MANAGER_APK_SHA256\`"
   fi
@@ -455,7 +397,7 @@ esac
   if [[ -n "$ZEROMOUNT_COMMIT" ]]; then
     echo "- ZeroMount: $ZEROMOUNT_GKI_TAG (\`${ZEROMOUNT_COMMIT}\`, experimental)"
   fi
-  if [[ "$KSU_TYPE" == *KPM* ]]; then
+  if [[ "$ENABLE_KPM" == 1 ]]; then
     echo "- KPM: enabled (experimental)"
   fi
   echo "- AnyKernel3 commit: \`${ANYKERNEL_COMMIT}\`"

@@ -5,6 +5,26 @@ GitHub Actions pipeline for building selected OnePlus Snapdragon 7 Gen 3(SM7550)
 pipeline, validation, packaging, and release automation; kernel sources are
 resolved from upstream repositories at build time.
 
+## Quick start
+
+Open **Actions → Build OnePlus Kernel → Run workflow** (`build.yml`) and choose five settings:
+
+1. **Build profile**: select the device and source that match your ROM.
+2. **Kernel branch**: keep `Auto (recommended)`, pick `Android 16 + 17 (crDroid batch)`, or choose an active ROM branch directly.
+3. **Root solution**: keep `No root changes`, choose a root engine (`KernelSU-Next`, `BakaSU`, `SukiSU + KPM`, `FinaSU`, `Official KernelSU`, `KowSU`), or choose `Batch (SukiSU + BakaSU + KernelSU-Next)`.
+4. **Root add-ons**: keep `None`, or add `SUSFS`, `SUSFS + NoMount`, `SUSFS + ZeroMount`, or `NoMount only (FinaSU experimental)` for compatible root engines. Invalid combinations fail fast during planning.
+5. **Build mode**: keep `Full build (artifact only)` for a ZIP, or choose another [build mode](#build-modes).
+
+The main workflow selects the recommended Clang automatically, keeps strict GKI
+module checks, and uses the current source revisions while exposing all supported,
+experimental, and batch root options plus active branches in one form. After an
+upstream update, try `Patch/config validation only` before a full build.
+
+Use **Build OnePlus Kernel (Advanced / Debug)** (`build-advanced.yml`) only when
+you need legacy Android 12–15 branches, a manual AOSP Clang override, or OnePlus 12
+crDroid GKI module and source-commit overrides. Both workflows run the same
+`build.yml` build, verification, and packaging pipeline.
+
 ## Supported build profiles
 
 The workflow exposes only device/source combinations that are intentionally
@@ -64,8 +84,9 @@ assignments are not expected to be written back to `.config`; keeping them on
 the make command line matches how the ROM builds its kernel and external
 modules.
 
-The OnePlus 12 crDroid profile has an optional **ROM GKI module compatibility**
-mode for a boot-only custom Image. A custom Image generates a new module signing
+The OnePlus 12 crDroid profile in **Build OnePlus Kernel (Advanced / Debug)** has an
+optional **ROM GKI module compatibility** mode for a boot-only custom Image.
+A custom Image generates a new module signing
 key, while the installed ROM keeps its `system_dlkm` GKI modules. On affected
 builds, `rfkill.ko` is rejected with `exports protected symbol rfkill_alloc`,
 which prevents the dependent `qca_cld3_kiwi_v2` Wi-Fi driver from loading.
@@ -77,8 +98,8 @@ you trust. This can let the existing ROM modules load, but it reduces GKI
 protected-symbol enforcement and does not guarantee
 compatibility if module CRCs or firmware differ. The default remains strict.
 The chosen mode is recorded in `build-info.json` and in the ZIP filename.
-For older OP12 crDroid Android 16 builds, choose the OnePlus 12 crDroid
-profile and select branch `16.0` manually. Set `op12_a16_source_commits` to
+For older OP12 crDroid Android 16 builds, open **Build OnePlus Kernel (Advanced / Debug)**,
+choose the OnePlus 12 crDroid profile, and select branch `16.0` in **kernel branch**. Set `op12_a16_source_commits` to
 the ROM's full kernel commit and full modules commit, separated by a space
 (kernel first). Each checkout uses its pinned commit, and both commits are
 recorded in `build-info.json`. An empty input follows the current branch
@@ -110,11 +131,12 @@ safely.
 
 ## Build modes
 
-`Build OnePlus Kernel` offers three modes:
+Both workflows offer three modes:
 
 - `Patch/config validation only` clones exact upstream revisions, applies the
   selected KernelSU/KPM/SUSFS/NoMount/ZeroMount integration, verifies the final
-  config, and smoke-compiles the affected KPM, SUSFS, VFS, proc, reboot,
+  config, and smoke-compiles the certificate host tool. Every explicit root
+  preset also compiles its driver, plus any affected KPM, SUSFS, VFS, proc, reboot,
   NoMount, and ZeroMount objects without spending time on a full kernel compile.
 - `Full build (artifact only)` builds and uploads a 14-day workflow artifact.
   This is the default and does not create a permanent GitHub Release.
@@ -150,14 +172,13 @@ The OnePlus 11 / 12R crDroid profile passes the common OPlus DTB flag and both
 the Salami and Aston device flags on every make invocation, matching the
 upstream device configurations for the shared kernel image.
 
-To build both Android versions in one run, select
-**`Build Android 16 + 17 (crDroid batch)`** in the **branch mode** dropdown.
+To build both Android versions in one run, open **Build OnePlus Kernel** (or **Build OnePlus Kernel (Advanced / Debug)**) and select
+**`Android 16 + 17 (crDroid batch)`** in the **kernel branch** dropdown.
 Use one of the three crDroid profiles (Nord CE4, OnePlus 11 / 12R, or OnePlus
 12). The workflow starts separate `16.0` and `17.0` jobs, each resolving its
-matching kernel/modules commits. The manual branch dropdown is ignored in
-this mode. Keep the compiler on **Recommended** to select `clang-r563880c`
-for A16 and `clang-r584948` for A17; an explicitly selected compiler remains
-an override for both jobs.
+matching kernel/modules commits. The main workflow automatically selects `clang-r563880c`
+for A16 and `clang-r584948` for A17 (in Advanced / Debug mode, keeping Clang on
+**Recommended** does the same, while an explicit compiler selection overrides both jobs).
 
 This works with every individual root preset, including FinaSU + SUSFS +
 NoMount. Combining it with either three-root batch creates six jobs. Package
@@ -169,37 +190,43 @@ source families are rejected early because their Android branch names differ.
 
 ## Root integrations
 
-Available workflow presets:
+Both **Build OnePlus Kernel** and **Build OnePlus Kernel (Advanced / Debug)** split
+root configuration into two concise dropdowns: **Root solution** (the root engine or
+the 3-variant batch) and **Root add-ons** (`None`, `SUSFS`, `SUSFS + NoMount`,
+`SUSFS + ZeroMount`, or `NoMount only (FinaSU experimental)`). Each valid pair expands
+to the corresponding canonical preset below; unsupported combinations (such as
+`No root changes`, `Official KernelSU`, or `KowSU` with any add-on, `FinaSU` with
+`ZeroMount`, or `NoMount only` with a non-FinaSU engine) fail fast during planning.
 
-| Preset | Integration | Status |
-| --- | --- | --- |
-| `No root changes` | No root integration | Baseline |
-| `Official KernelSU` | Official KernelSU | Supported |
-| `KernelSU-Next` | KernelSU-Next | Supported |
-| `KernelSU-Next + SUSFS` | KernelSU-Next with SUSFS | Supported |
-| `KernelSU-Next + SUSFS + NoMount (experimental)` | KernelSU-Next with SUSFS and NoMount | Experimental |
-| `KernelSU-Next + SUSFS + ZeroMount (experimental)` | KernelSU-Next with SUSFS and ZeroMount | Experimental |
-| `KowSU` | KowSU | Supported |
-| `FinaSU (experimental)` | FinaSU, built into the kernel | Experimental |
-| `FinaSU + SUSFS (experimental)` | FinaSU with SUSFS Inline hooks | Experimental |
-| `FinaSU + NoMount (experimental)` | FinaSU with built-in NoMount | Experimental |
-| `FinaSU + SUSFS + NoMount (experimental)` | FinaSU with SUSFS Inline and built-in NoMount | Experimental |
-| `SukiSU Ultra + KPM (experimental)` | SukiSU Ultra with KPM | Experimental |
-| `SukiSU Ultra + SUSFS + KPM (experimental)` | SukiSU Ultra with SUSFS and KPM | Experimental |
-| `SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)` | SukiSU Ultra with SUSFS, ZeroMount, and KPM | Experimental |
-| `SukiSU Ultra + SUSFS + NoMount + KPM (experimental)` | SukiSU Ultra with SUSFS, NoMount, and KPM | Experimental |
-| `BakaSU` | BakaSU | Supported |
-| `BakaSU + SUSFS` | BakaSU with SUSFS | Supported |
-| `BakaSU + SUSFS + ZeroMount (experimental)` | BakaSU with SUSFS and ZeroMount | Experimental |
-| `BakaSU + SUSFS + NoMount (experimental)` | BakaSU with SUSFS and NoMount | Experimental |
+| Root solution | Root add-ons | Resolved preset | Status |
+| --- | --- | --- | --- |
+| `No root changes` | `None` | `No root changes` | Baseline |
+| `Official KernelSU` | `None` | `Official KernelSU` | Supported |
+| `KernelSU-Next` | `None` | `KernelSU-Next` | Supported |
+| `KernelSU-Next` | `SUSFS` | `KernelSU-Next + SUSFS` | Supported |
+| `KernelSU-Next` | `SUSFS + NoMount (experimental)` | `KernelSU-Next + SUSFS + NoMount (experimental)` | Experimental |
+| `KernelSU-Next` | `SUSFS + ZeroMount (experimental)` | `KernelSU-Next + SUSFS + ZeroMount (experimental)` | Experimental |
+| `KowSU` | `None` | `KowSU` | Supported |
+| `FinaSU (experimental)` | `None` | `FinaSU (experimental)` | Experimental |
+| `FinaSU (experimental)` | `SUSFS` | `FinaSU + SUSFS (experimental)` | Experimental |
+| `FinaSU (experimental)` | `NoMount only (FinaSU experimental)` | `FinaSU + NoMount (experimental)` | Experimental |
+| `FinaSU (experimental)` | `SUSFS + NoMount (experimental)` | `FinaSU + SUSFS + NoMount (experimental)` | Experimental |
+| `SukiSU + KPM (experimental)` | `None` | `SukiSU Nova + KPM (experimental)` | Experimental |
+| `SukiSU + KPM (experimental)` | `SUSFS` | `SukiSU Nova + SUSFS + KPM (experimental)` | Experimental |
+| `SukiSU + KPM (experimental)` | `SUSFS + ZeroMount (experimental)` | `SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)` | Experimental |
+| `SukiSU + KPM (experimental)` | `SUSFS + NoMount (experimental)` | `SukiSU Nova + SUSFS + NoMount + KPM (experimental)` | Experimental |
+| `BakaSU` | `None` | `BakaSU` | Supported |
+| `BakaSU` | `SUSFS` | `BakaSU + SUSFS` | Supported |
+| `BakaSU` | `SUSFS + ZeroMount (experimental)` | `BakaSU + SUSFS + ZeroMount (experimental)` | Experimental |
+| `BakaSU` | `SUSFS + NoMount (experimental)` | `BakaSU + SUSFS + NoMount (experimental)` | Experimental |
 
-FinaSU is pinned to [`LyraVoid/FinaSU v2.0.0`](https://github.com/LyraVoid/FinaSU/releases/tag/v2.0.0),
-commit `ca5a41019459f185e9308ef7674ff5940cd2bb61`. Select `FinaSU (experimental)`
+FinaSU is pinned to [`LyraVoid/FinaSU v2.0.6`](https://github.com/LyraVoid/FinaSU/releases/tag/v2.0.6),
+commit `2021267c6a532ebe46354cfeb6211baf15919d13`. Select `FinaSU (experimental)`
 in the root dropdown and install the matching official
-[`FinaSU_v2.0.0_33378-release.apk`](https://github.com/LyraVoid/FinaSU/releases/download/v2.0.0/FinaSU_v2.0.0_33378-release.apk).
-Its SHA-256 is `80d2ddeeef5a367c262522878f540bd98b20c4a5fc9e2d5f58bcb9571b8518fa`.
+[`FinaSU_v2.0.6_33434-release.apk`](https://github.com/LyraVoid/FinaSU/releases/download/v2.0.6/FinaSU_v2.0.6_33434-release.apk).
+Its SHA-256 is `7bdb0440d9b8cb01b915adc225c6eee0cf3f6d14545f090ac804bd2b4a2c8dad`.
 Install the matching Manager APK to update ksud to NoMount API v23.
-The source/APK pair is maintained in `scripts/lib/finasu-release.sh`.
+The source/APK pair is maintained in `scripts/config/pins.json`.
 
 All FinaSU presets enable the driver's KPROBES/EXT4 dependencies,
 `CONFIG_KALLSYMS_ALL`, dynamic manager support, installed UAPI headers, and the
@@ -209,7 +236,7 @@ builds and packaging also check its bytes in the final Image. A guarded patch
 moves netisolate's 2064-byte empty cleanup policy from the kernel stack to
 read-only storage, preserving the cleanup order.
 
-The verified v2.0.0 manager certificate (`2d89b50a…5d448458`, 716 bytes,
+The verified v2.0.6 manager certificate (`2d89b50a…5d448458`, 716 bytes,
 unchanged since v1.2.1) is supplied in the release signature slot. Both
 post-build verification and packaging check that the final Image contains this
 certificate hash; `build-info.json` records the manager release, APK URL/digest,
@@ -221,7 +248,7 @@ The base and NoMount-only presets use Tracepoint. SUSFS presets use FinaSU's
 Built-In-only **SUSFS Inline** backend and apply the kernel-side SUSFS v2.4.0
 patch. FinaSU supplies the driver interface. Each pinned snapshot matches
 FinaSU's Kconfig and command dispatcher. These snapshots precede the
-`sus_path_uid_filter` command, which FinaSU v2.0.0 does not implement.
+`sus_path_uid_filter` command, which FinaSU v2.0.6 does not implement.
 
 | SUSFS target | Pinned commit |
 | --- | --- |
@@ -230,7 +257,7 @@ FinaSU's Kconfig and command dispatcher. These snapshots precede the
 | `gki-android14-5.15` | `10751e3c83f6e63f886cd2af937fd0a34463824b` |
 | `gki-android14-6.1` | `69b8e734920b8f9ed885ab8d112969719698e242` |
 
-The NoMount presets build FinaSU v2.0.0's vendored NoMount v2.3.1 driver
+The NoMount presets build FinaSU v2.0.6's vendored NoMount v2.3.1 driver
 (API **23**) into the kernel with `CONFIG_NOMOUNT=y` and `CONFIG_KEYS=y`.
 The four source files are checked against their recorded SHA-256 values. This
 keeps the kernel's rule format aligned with the paired Manager/ksud; it does
@@ -249,19 +276,22 @@ BakaSU (formerly ReSukiSU) is fetched from
 Legacy ReSukiSU preset inputs remain accepted and resolve to the matching
 BakaSU integration; package names and provenance use `BakaSU`.
 
-Selecting `Build all 3 featured SUSFS variants (batch)` starts a three-entry
-matrix in which all three SUSFS integrations also include NoMount. Selecting
-`Build all 3 ZeroMount variants (batch)` instead builds `SukiSU Ultra + SUSFS +
-ZeroMount + KPM`, `BakaSU + SUSFS + ZeroMount`, and
-`KernelSU-Next + SUSFS + ZeroMount`.
+Selecting `Batch (SukiSU + BakaSU + KernelSU-Next)` starts a three-entry matrix
+combining SukiSU, BakaSU, and KernelSU-Next with the chosen **Root add-ons**
+(`None`, `SUSFS`, `SUSFS + NoMount (experimental)`, or `SUSFS + ZeroMount (experimental)`).
+For example, pairing it with `SUSFS + NoMount (experimental)` builds SukiSU Nova +
+SUSFS + NoMount + KPM, BakaSU + SUSFS + NoMount, and KernelSU-Next + SUSFS + NoMount;
+pairing it with `SUSFS + ZeroMount (experimental)` builds SukiSU Ultra + SUSFS +
+ZeroMount + KPM, BakaSU + SUSFS + ZeroMount, and KernelSU-Next + SUSFS + ZeroMount.
 Each entry keeps its own package and diagnostics artifact; release mode publishes
 all three builds under the same immutable release tag.
-With Android 16 + 17 batch mode, the same root matrix runs once per Android
+With `Android 16 + 17 (crDroid batch)`, the same root matrix runs once per Android
 version and publishes all six builds under that tag.
 
-The KPM-only preset uses SukiSU Nova v3.0.0. The SUSFS KPM presets without
-ZeroMount use Nova's native SUSFS `builtin-new` revision `5a3ec414`. Existing
-preset names continue to work. These builds expose manager UAPI 6.
+The KPM-only preset (`SukiSU + KPM` + `None`) uses [SukiSU Nova v3.0.0](https://github.com/SukiSU-Nova/SukiSU-Nova/releases/tag/v3.0.0). The SUSFS KPM presets without
+ZeroMount use Nova's native SUSFS `builtin-new` revision `5a3ec414`. These builds expose manager UAPI 6.
+The resolver still accepts single-string preset names and legacy Ultra/ReSukiSU aliases
+when `root_addons` is `None`. They keep their existing `SukiSU-Ultra-*` package identifiers.
 
 Nova uses the checksum-pinned KernelPatch 0.14.0 Linux tool with an ABI 2
 payload built from KernelPatch source revision `1c5b6089`. The released
@@ -269,15 +299,16 @@ payload built from KernelPatch source revision `1c5b6089`. The released
 records the payload source and SHA-256, and validates the patched Image
 before packaging.
 
-BakaSU with SUSFS uses main revision `dca70aef` and its native manager UAPI 6.
+BakaSU with SUSFS uses main revision `963810b7` and its native manager UAPI 6.
 BakaSU, KernelSU-Next, and Nova native SUSFS presets without ZeroMount use the
 December 8 SUSFS v2.4.0 snapshots. FinaSU uses its own reviewed v2.4.0
 snapshots to match its command dispatcher.
 
 ZeroMount presets retain the driver and SUSFS v2.3.0 combinations that match
 the VFS patches. The BakaSU and SukiSU ZeroMount variants apply the reviewed
-manager UAPI 5 and 6 backports respectively. SukiSU's ZeroMount variant uses
-the checksum-pinned KernelPatch 0.13.9 tool and payload.
+manager UAPI 5 and 6 backports respectively. The SukiSU ZeroMount preset keeps the Ultra name
+because it pins [the pre-rename driver](https://github.com/SukiSU-Nova/SukiSU-Nova/blob/7fbbb1f12e2410b69c8ebf958be84f165b8d0c93/docs/README.md)
+and uses the checksum-pinned KernelPatch 0.13.9 tool and payload.
 
 Patch/config validation uses the runner's distribution Clang, LLD, and LLVM
 binutils; full builds use the selected pinned AOSP toolchain.
@@ -292,7 +323,7 @@ safe to stack without device-specific runtime testing.
 SUSFS branches are selected from the SoC and Android/kernel branch. The crDroid
 Android 17 `vfs_statx()` compatibility fix preserves its `vfs_getattr()` error
 path when applying the reviewed 5.15 SUSFS hunk. Known vendor include drift
-and the current SukiSU Ultra UTS-spoof, KPM resolver, kernel-umount,
+and the SukiSU UTS-spoof, KPM resolver, kernel-umount,
 and allowlist drift are repaired only for explicitly recognized conflicts. The
 compatibility checks keep the KPM symbol resolver linked and initialized and
 preserve SukiSU's WebView zygote policy after the SUSFS patch. Unknown patch
@@ -312,28 +343,26 @@ NoMount integration resolves `master`, enables `CONFIG_NOMOUNT=y`, and
 checks both source wiring and kernel object signatures. NoMount hooks VFS
 operations and is marked experimental by its upstream project, so it remains
 an explicit opt-in instead of changing existing build presets.
-SukiSU Ultra SUSFS presets also enable and verify
+SukiSU SUSFS presets also enable and verify
 `CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS`. The kernel build filters exact
 symbol names when generating kallsyms.
 
-## Quick start
+## Manual branch selection
 
-1. Open `Actions` -> `Build OnePlus Kernel` -> `Run workflow`.
-2. Select one device/source profile.
-3. Keep automatic branch and Clang selection unless testing a known branch.
-4. Select the root integration.
-5. Start with `Patch/config validation only` after an upstream update, then run
-   a full build when validation passes.
-6. Use release mode only for an artifact you intend to keep or distribute.
+In **Build OnePlus Kernel**, **kernel branch** defaults to `Auto (recommended)` and
+also offers `Android 16 + 17 (crDroid batch)` plus active ROM branches (such as `16.0`,
+`17.0`, `lineage-23.2`, `lineage-22.2`, and OxygenOS 15). For older Android 12–15
+branches or custom AOSP Clang overrides, open **Build OnePlus Kernel (Advanced / Debug)**
+and keep Clang on **Recommended** unless you need a specific compiler.
 
 Manually selected branch names are validated with Git before they are written
 to GitHub Actions environment files. Every kernel, modules, root implementation,
 SUSFS, NoMount, ZeroMount patches, and AnyKernel input are resolved to exact
 commits before cloning.
 
-The manual branch menu is shared across sources: selecting LineageOS does not
+The branch menu is shared across sources: selecting LineageOS does not
 make branches such as `seventeen` or crDroid's `17.0` valid for that repository.
-Use automatic branch selection, or select an existing `lineage-*` branch that
+Keep `Auto (recommended)`, or select an existing `lineage-*` branch that
 matches the installed ROM. Missing branches fail immediately with a source URL
 and a selection hint, before optional root or patch dependencies are queried.
 
@@ -352,11 +381,11 @@ commit, which improves repeat-build cache hits.
 
 The workflow also:
 
-- clones kernel and modules repositories in parallel at exact commits
-- caches the pinned AOSP Clang toolchain and checks the cached packaging APK
-  against its pinned SHA-256 before reuse
-- restores a profile/branch/compiler-specific 3 GB compressed ccache
-- reports config, compile, total time, and ccache statistics in the job summary
+- checks out kernel and modules at exact commits in parallel with AOSP Clang preparation on full builds
+- installs distribution `clang`/`lld`/`llvm` only for validation mode and `gcc-aarch64-linux-gnu` only for ABI 2 KPM builds
+- caches the pinned AOSP Clang toolchain, pristine `AnyKernel3` checkout (packaged via an isolated staging directory without network fetches on cache hits), and verified Magisk/KPM packaging tools
+- restores a profile/branch/compiler-specific compressed ccache with a 2 GB default limit and a cross-root fallback prefix for faster variant switching
+- reports checkout, Clang preparation, ccache restore, config and compile times alongside cache settings, hit rate and size
 - reclaims hosted runner SDKs only when the generated config and available
   space call for it. The runner reserves 12 GiB for objects and aims for
   48 GiB of RAM plus swap with Full LTO, or 24 GiB otherwise. Existing swap
@@ -368,17 +397,50 @@ The workflow also:
 GitHub cache entries are an optimization only. A build remains able to download
 or regenerate every cached input.
 The first successful compile with cached objects in a UTC week saves a
-snapshot keyed by the week, source commits and build inputs. Later builds
+snapshot keyed by the week, source commits and build inputs unless the restored
+snapshot already matches those inputs. Later builds
 reuse a matching weekly snapshot for the same profile, branch, compiler,
 root and compatibility settings. If no weekly snapshot exists, an older
 snapshot can warm the cache. Concurrent cold builds can still race to save.
+
+### Optional Actions repository variables
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `KERNEL_CCACHE_LEVEL` | `6` | Compression level for new objects. Compare `1` or `3` on the same sources and runner type. |
+| `KERNEL_CCACHE_SIZE` | `2G` | Local ccache size limit. Larger caches also increase transfer and storage costs. |
+| `KERNEL_SHARE_SOURCES` | `false` | Set to `true` to fetch each branch once when building multiple root variants. |
+
+Source sharing adds one preparation job per shared branch. Each publishes
+Git object packs as a one-day artifact for the current attempt. Each build
+imports the packs into fresh repositories and checks out the planned commits.
+Missing packs and packs rejected by Git fall back to direct fetches.
+Compare end-to-end job times, including artifact transfers, before enabling
+this for routine builds. Single-root builds skip source sharing.
 
 ## Safe packaging and provenance
 
 Generated AnyKernel3 ZIPs enable `do.devicecheck=1` and contain only the
 device-specific codenames and stock board IDs assigned to the selected profile.
-Android version checking is also enabled when the selected branch identifies a
-known Android generation. The installer targets the current active `boot`
+Every ZIP requires one Android major version inferred from the complete ROM
+branch name. The build checks that version against the source lock before
+compilation and checks the branch again during packaging. A GKI base such as
+`android14-6.1` cannot establish which ROM is installed.
+
+Before touching boot, the installer checks the installed Android release and
+SDK level against the ZIP. Android 12 accepts API 31 or 32 (12L requires 32).
+Android 13 through 17 require APIs 33 through 37, respectively. A numeric
+point release such as `16.0.0` is accepted with the matching major and SDK.
+This check does not establish QPR, firmware, or vendor module compatibility.
+
+In recovery the installer reads the mounted system's `build.prop`. When
+running inside Android it also checks live system properties. Missing release
+or SDK information, conflicting versions, and unrecognized values abort the
+installation. If recovery cannot read the ROM, mount the active system
+partition before retrying. Recovery and vendor versions cannot substitute
+for the installed ROM version.
+
+The installer targets the current active `boot`
 partition by name, refuses to continue unless the resolved `boot_a`/`boot_b`
 path matches that slot, splits and rebuilds the boot image without unpacking
 its ramdisk, and replaces only the kernel Image. Slot detection uses the boot
@@ -411,13 +473,19 @@ along with `kpm-source-proof.txt` and `kpm-proof.txt` when KPM is selected (and
 equivalent SUSFS/NoMount proofs for those presets). The release job downloads
 the newest package for every planned variant. The plan resolves each branch’s
 kernel and modules commits once, including any requested manual pins. All
-root variants on that branch use that pair. When retrying failed jobs,
+root variants on that branch use that pair. The plan also locks each root
+revision and the shared NoMount revision across Android versions. FinaSU
+uses its own vendored NoMount revision. When retrying failed jobs,
 earlier packages must still match the plan and builder commit.
 
 Before publication, staging checks the SHA-256 list, reads every ZIP entry
 to verify CRCs and compares the embedded Image and manifest byte for byte
 with the standalone files. It checks the manifest against the planned device,
 Android version, branches, commits, compiler, root and compatibility settings.
+The plan also specifies the SUSFS, ZeroMount and AnyKernel3 revisions and
+whether KPM must be enabled. Staging checks the actual ZIP version property,
+the checker script and its invocation before installation. It rejects missing
+or mismatched fields.
 If an older package conflicts with a new plan, rebuild the entire matrix.
 
 The scheduled health check compares recommended profiles with the previous
@@ -446,10 +514,11 @@ holding the build runner indefinitely.
 All third-party GitHub Actions are pinned to full commit hashes. AOSP Clang
 archive URLs are pinned to exact Gitiles commits, and changing the downloader
 invalidates the toolchain cache.
-The downloader validates gzip integrity, archive extraction, and required tools
-before installing the toolchain. Truncated HTTP-success responses trigger a
-fresh download, with at most five attempts; partial extractions cannot become
-the cached toolchain.
+Both restored and downloaded toolchains must pass executable checks and
+match the pinned revision in `AndroidVersion.txt`. The workflow replaces
+invalid cache entries under a fresh key. It allows up to five download
+attempts with a ten-minute limit per transfer and a 25-minute total budget
+for compiler preparation. Only validated extractions enter the cache.
 
 ## Validation and upstream health
 
@@ -465,9 +534,15 @@ Pushes and pull requests run:
 
 `Check upstream health` runs every Monday and can also be started manually. It
 resolves exact commits for all fourteen profiles and runs its integration smoke
-tests grouped by profile. Each group installs dependencies and fetches its
+tests grouped across all fourteen profiles. A separate advisory table compares
+FinaSU, SukiSU, KernelSU-Next, BakaSU, Magisk, KernelPatch, AnyKernel3,
+ZeroMount, actionlint, and SUSFS pins against upstream. Diverged branches
+require manual review. Lookup failures appear in the table and do not change
+the integration test result.
+
+Each group installs dependencies and fetches its
 kernel and modules commits once. Every integration gets a fresh checkout
-backed by those shared Git objects. KernelSU-Next + SUSFS + NoMount, SukiSU Ultra + SUSFS +
+backed by those shared Git objects. KernelSU-Next + SUSFS + NoMount, SukiSU Nova + SUSFS +
 NoMount + KPM
 (including the crDroid OnePlus 12 / Android 6.1 vendor include drift),
 and BakaSU + SUSFS + NoMount are validated on representative SM7550 (including
@@ -485,44 +560,16 @@ BakaSU ZeroMount also runs against the SM8550 crDroid source.
 - A successful build does not prove that a kernel is safe for every firmware,
   region, or boot stack of the listed device.
 - Community sources are not official OnePlus sources.
-- Manual or unusual branches may disable Android version checking when their
-  version cannot be inferred safely.
+- Unknown ROM branches support patch/config validation only. Select a recognized
+  branch for a flashable ZIP.
 - This pipeline builds the raw GKI `Image`; it does not rebuild every vendor
   module or replace device-specific firmware.
 - NoMount and ZeroMount modify VFS behavior and their upstreams label them
   experimental. Test their opt-in presets on a recoverable device before
   distributing them.
-- KPM dynamically patches kernel behavior at runtime. Treat all SukiSU Ultra
+- KPM dynamically patches kernel behavior at runtime. Treat all SukiSU
   presets as experimental and test them only on a recoverable device.
 - Runtime performance tuning is intentionally left at upstream/vendor config
   defaults. Options such as KASAN, LTO mode, scheduler changes, and compiler
   optimization flags require device-specific boot, stability, power, and
   benchmark testing before becoming defaults.
-
-## OnePlus Open crDroid 17.0 — selective WildKernels port
-
-The dedicated `oneplus-open-crdroid-17-wildkernels` branch adds an opt-in,
-profile-scoped port for the OnePlus Open crDroid 17.0 build. It does **not**
-replace the crDroid kernel tree with WildKernels' OnePlus-OSS/stock-ROM kernel.
-
-The integration pins `WildKernels/kernel_patches` and applies the Linux 5.15
-BBRv3/TCP PLB, NTSync, Unicode, IPv6 NAT, OPLUS SDP 900 mA, and Droidspaces
-GKI ABI backports. It enables BBR, BBRv3, CAKE, PIE, TTL/HL targets, IP sets,
-IPv6 NAT, NTSync, the Droidspaces GKI-safe namespace/network baseline, and
-thin LTO. Only the 5.15-compatible SYSVIPC ABI-padding patch is used. The
-separate POSIX message-queue padding patch targets 5.10 and older and expects a
-`user_struct.mq_bytes` field absent from this 5.15 tree, whose existing KABI
-reserve slots are preserved. Baseband Guard is pinned separately and registered as an LSM.
-Compatible memory, filesystem, scheduler, and wakeup optimizations are applied
-individually; a patch that does not match the exact crDroid source is skipped
-with a warning rather than partially applied.
-
-Droidspaces' CPU-bandwidth and PID-cgroup options are intentionally excluded:
-they change GKI ABI structures and are not covered by the imported ABI
-backports. Baseband Guard's boot/recovery blocking switches remain off so
-normal Android-side kernel flashing is not unexpectedly blocked.
-
-**MGLO (machine-learning-guided optimization) is not included**: the upstream
-port does not provide a reproducible profile/toolchain input for this crDroid
-build. These changes are experimental until the dedicated branch passes
-patch/config validation, a full kernel build, and device boot/runtime testing.

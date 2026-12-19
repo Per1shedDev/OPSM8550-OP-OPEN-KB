@@ -1,310 +1,241 @@
 #!/usr/bin/env bash
 #
 # Pure build-profile mappings shared by the resolver and its offline tests.
-# This file performs no network or filesystem operations.
+# This file performs no network or filesystem mutation operations.
 #
 # Functions intentionally populate globals consumed by the sourcing script.
 # shellcheck disable=SC2034
 
+_PROFILE_DATA_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=pins.sh
+. "${_PROFILE_DATA_LIB_DIR}/pins.sh"
+PROFILES_JSON="${_PROFILE_DATA_LIB_DIR}/../config/profiles.json"
+
 list_build_profiles() {
-  printf '%s\n' \
-    "SM7550 | OnePlus Nord CE4 | development" \
-    "SM7550 | OnePlus Nord CE4 | crDroid (recommended for crDroid)" \
-    "SM8450 | OnePlus 10 Pro | OnePlus official" \
-    "SM8450 | OnePlus 10T / Ace Pro | LineageOS community" \
-    "SM8550 | OnePlus 11 | OnePlus official" \
-    "SM8550 | OnePlus 11 | LunarisOS" \
-    "SM8550 | OnePlus 11 / 12R | LineageOS (recommended)" \
-    "SM8550 | OnePlus 11 / 12R | crDroid" \
-    "SM8550 | OnePlus Open | crDroid" \
-    "SM8550 | OnePlus 12R | OnePlus official" \
-    "SM8550 | OnePlus 12R | development" \
-    "SM8550 | OnePlus 12R | Lunaris-AOSP" \
-    "SM8650 | OnePlus 12 | OnePlus official" \
-    "SM8650 | OnePlus 12 | LineageOS (recommended)" \
-    "SM8650 | OnePlus 12 | crDroid"
+  jq -r '.profiles[].name' "$PROFILES_JSON"
 }
 
 resolve_build_profile() {
   local profile="$1"
+  local resolved_tsv=""
 
-  # Most profiles use the conventional android_kernel_* repository names and
-  # the same branch for the kernel and modules. Source-specific profiles can
-  # override those defaults without complicating the common resolver path.
-  KERNEL_REPO_OVERRIDE=""
-  REQUIRED_KERNEL_BRANCH=""
-  RECOMMENDED_KERNEL_BRANCH=""
-  MODULES_REPO_OVERRIDE=""
-  MODULES_BRANCH_OVERRIDE=""
-  KERNEL_MAKE_FLAGS=""
+  resolved_tsv="$(jq -r --arg name "$profile" '
+    (.profiles[] | select(.name == $name)) as $p
+    | (.socs[$p.soc]) as $s
+    | (.sources[$p.kernel_source]) as $src
+    | [
+        ($p.profile_id // ""),
+        ($p.soc // ""),
+        ($p.target_name // ""),
+        ($p.device_codenames // ""),
+        ($p.device_names // ""),
+        ($p.kernel_source // ""),
+        ($p.source_layout // ""),
+        ($p.kernel_repo_override // ""),
+        ($p.required_kernel_branch // ""),
+        ($p.recommended_kernel_branch // ""),
+        ($p.modules_repo_override // ""),
+        ($p.modules_branch_override // ""),
+        ($p.kernel_make_flags // ""),
+        ($s.upstream_soc // ""),
+        ($s.platform_slug // ""),
+        ($s.platform_name // ""),
+        ($s.build_configs // ""),
+        ($s.official_build_target // ""),
+        ($s.official_gki_fragment // ""),
+        ($src.name // ""),
+        ($src.slug // "")
+      ]
+    | join("\u001f")
+  ' "$PROFILES_JSON")"
 
-  case "$profile" in
-    "SM7550 | OnePlus Nord CE4 | development")
-      PROFILE_ID="sm7550-oneplus-nord-ce4-dev"
-      SOC="sm7550"
-      TARGET_NAME="OnePlus Nord CE4"
-      DEVICE_CODENAMES="benz"
-      DEVICE_NAMES="benz OP5D3FL1 CPH2613"
-      KERNEL_SOURCE="OnePlus-Nord-CE4-development"
-      SOURCE_LAYOUT="community-flat"
-      KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_BENZ_DTB=y"
-      ;;
-    "SM7550 | OnePlus Nord CE4 | crDroid (recommended for crDroid)")
-      PROFILE_ID="sm7550-oneplus-nord-ce4-crdroid"
-      SOC="sm7550"
-      TARGET_NAME="OnePlus Nord CE4"
-      DEVICE_CODENAMES="benz"
-      DEVICE_NAMES="benz OP5D3FL1 CPH2613"
-      KERNEL_SOURCE="crdroidandroid"
-      SOURCE_LAYOUT="community-flat"
-      # Keep parity with crDroid's benz BoardConfig.mk. These are make
-      # command-line assignments, not ordinary defconfig fragments.
-      KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_BENZ_DTB=y"
-      ;;
-    "SM8450 | OnePlus 10 Pro | OnePlus official")
-      PROFILE_ID="sm8450-oneplus10pro-official"
-      RECOMMENDED_KERNEL_BRANCH="oneplus/sm8450_b_16.0_oneplus_10_pro"
-      SOC="sm8450"
-      TARGET_NAME="OnePlus 10 Pro"
-      DEVICE_CODENAMES="negroni"
-      DEVICE_NAMES="negroni OP516EL1 OP516FL1"
-      KERNEL_SOURCE="OnePlusOSS"
-      SOURCE_LAYOUT="oneplus-official"
-      ;;
-    "SM8450 | OnePlus 10T / Ace Pro | LineageOS community")
-      PROFILE_ID="sm8450-oneplus10t-lineage"
-      SOC="sm8450"
-      TARGET_NAME="OnePlus 10T / Ace Pro"
-      DEVICE_CODENAMES="ovaltine"
-      DEVICE_NAMES="ovaltine OP5551L1 OP5552L1"
-      KERNEL_SOURCE="lineage-ovaltine-dev"
-      SOURCE_LAYOUT="community-flat"
-      ;;
-    "SM8550 | OnePlus 11 | OnePlus official")
-      PROFILE_ID="sm8550-oneplus11-official"
-      RECOMMENDED_KERNEL_BRANCH="oneplus/sm8550_b_16.0.0_oneplus_11"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus 11"
-      DEVICE_CODENAMES="salami"
-      DEVICE_NAMES="salami OP591BL1 OP594DL1"
-      KERNEL_SOURCE="OnePlusOSS"
-      SOURCE_LAYOUT="oneplus-official"
-      ;;
-    "SM8550 | OnePlus 11 | LunarisOS")
-      PROFILE_ID="sm8550-oneplus11-lunarisos"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus 11"
-      DEVICE_CODENAMES="salami"
-      DEVICE_NAMES="salami OP591BL1 OP594DL1"
-      KERNEL_SOURCE="LunarisOS"
-      SOURCE_LAYOUT="community-flat"
-      KERNEL_REPO_OVERRIDE="https://github.com/osm1019/kernel_oneplus_sm8550.git"
-      MODULES_REPO_OVERRIDE="https://github.com/osm1019/android_kernel_oneplus_sm8550-modules.git"
-      MODULES_BRANCH_OVERRIDE="los"
-      ;;
-    "SM8550 | OnePlus 11 / 12R | LineageOS (recommended)")
-      PROFILE_ID="sm8550-oneplus11-12r-lineage"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus 11 / 12R"
-      DEVICE_CODENAMES="salami aston astonc"
-      DEVICE_NAMES="salami OP591BL1 OP594DL1 aston OP5D35L1 astonc OP5CF9L1"
-      KERNEL_SOURCE="LineageOS"
-      SOURCE_LAYOUT="community-flat"
-      ;;
-    "SM8550 | OnePlus 11 / 12R | crDroid")
-      PROFILE_ID="sm8550-oneplus11-12r-crdroid"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus 11 / 12R"
-      DEVICE_CODENAMES="salami aston astonc"
-      DEVICE_NAMES="salami OP591BL1 OP594DL1 aston OP5D35L1 astonc OP5CF9L1"
-      KERNEL_SOURCE="crdroidandroid"
-      SOURCE_LAYOUT="community-flat"
-      # Match the common and salami/aston device BoardConfig make flags.
-      KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_SALAMI_DTB=y CONFIG_ASTON_DTB=y"
-      ;;
-    "SM8550 | OnePlus Open | crDroid")
-      PROFILE_ID="sm8550-oneplus-open-crdroid"
-      RECOMMENDED_KERNEL_BRANCH="17.0"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus Open"
-      DEVICE_CODENAMES="ossi"
-      DEVICE_NAMES="ossi OP5973L1"
-      KERNEL_SOURCE="crdroidandroid"
-      SOURCE_LAYOUT="community-flat"
-      KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_OSSI_DTB=y"
-      ;;
-    "SM8550 | OnePlus 12R | OnePlus official")
-      PROFILE_ID="sm8550-oneplus12r-official"
-      REQUIRED_KERNEL_BRANCH="oneplus/sm8550_b_16.0.0_oneplus_12r"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus 12R"
-      DEVICE_CODENAMES="aston"
-      DEVICE_NAMES="aston OP5D35L1"
-      KERNEL_SOURCE="OnePlusOSS"
-      SOURCE_LAYOUT="oneplus-official"
-      ;;
-    "SM8550 | OnePlus 12R | development")
-      PROFILE_ID="sm8550-oneplus12r-dev"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus 12R"
-      DEVICE_CODENAMES="aston astonc"
-      DEVICE_NAMES="aston OP5D35L1 astonc OP5CF9L1"
-      KERNEL_SOURCE="OnePlus12R-development"
-      SOURCE_LAYOUT="community-flat"
-      ;;
-    "SM8550 | OnePlus 12R | Lunaris-AOSP")
-      PROFILE_ID="sm8550-oneplus12r-lunaris-aosp"
-      SOC="sm8550"
-      TARGET_NAME="OnePlus 12R"
-      DEVICE_CODENAMES="aston"
-      DEVICE_NAMES="aston OP5D35L1"
-      KERNEL_SOURCE="gaurav-paul9"
-      SOURCE_LAYOUT="community-flat"
-      # This maintainer shares these repositories with other ROMs.
-      REQUIRED_KERNEL_BRANCH="lunaris-16.2"
-      ;;
-    "SM8650 | OnePlus 12 | OnePlus official")
-      PROFILE_ID="sm8650-oneplus12-official"
-      RECOMMENDED_KERNEL_BRANCH="oneplus/sm8650_b_16.0.0_oneplus12"
-      SOC="sm8650"
-      TARGET_NAME="OnePlus 12"
-      DEVICE_CODENAMES="waffle"
-      DEVICE_NAMES="waffle OP5929L1 OP595DL1"
-      KERNEL_SOURCE="OnePlusOSS"
-      SOURCE_LAYOUT="oneplus-official"
-      ;;
-    "SM8650 | OnePlus 12 | LineageOS (recommended)")
-      PROFILE_ID="sm8650-oneplus12-lineage"
-      SOC="sm8650"
-      TARGET_NAME="OnePlus 12"
-      DEVICE_CODENAMES="waffle"
-      DEVICE_NAMES="waffle OP5929L1 OP595DL1"
-      KERNEL_SOURCE="LineageOS"
-      SOURCE_LAYOUT="community-flat"
-      # Match both TARGET_KERNEL_ADDITIONAL_FLAGS assignments from the common
-      # SM8650 and device-specific waffle BoardConfig files. These options are
-      # deliberately passed on every make invocation rather than written into
-      # a shared defconfig so the kernel and its ROM-built external modules see
-      # the same device configuration.
-      KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_WAFFLE_DTB=y"
-      ;;
-    "SM8650 | OnePlus 12 | crDroid")
-      PROFILE_ID="sm8650-oneplus12-crdroid"
-      SOC="sm8650"
-      TARGET_NAME="OnePlus 12"
-      DEVICE_CODENAMES="waffle"
-      DEVICE_NAMES="waffle OP5929L1 OP595DL1"
-      KERNEL_SOURCE="crdroidandroid"
-      SOURCE_LAYOUT="community-flat"
-      KERNEL_MAKE_FLAGS="CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_WAFFLE_DTB=y"
-      ;;
-    *)
-      echo "::error::Unknown build profile: $profile"
-      return 1
-      ;;
-  esac
-
-  UPSTREAM_SOC="$SOC"
-  if [[ "$SOC" == "sm7550" ]]; then
-    # Both supported CE4 sources intentionally carry their SM7550/crow
-    # support in sm8550-named kernel and modules repositories.
-    UPSTREAM_SOC="sm8550"
+  if [[ -z "$resolved_tsv" ]]; then
+    echo "::error::Unknown build profile: $profile"
+    return 1
   fi
 
-  case "$SOC" in
-    sm7550)
-      PLATFORM_SLUG="7gen3"
-      PLATFORM_NAME="Snapdragon 7 Gen 3"
-      BUILD_CONFIGS="vendor/kalama_GKI.config vendor/oplus/kalama_GKI.config vendor/debugfs.config"
-      OFFICIAL_BUILD_TARGET="kalama"
-      OFFICIAL_GKI_FRAGMENT="arch/arm64/configs/vendor/kalama_GKI.config"
-      ;;
-    sm8450)
-      PLATFORM_SLUG="8gen1"
-      PLATFORM_NAME="Snapdragon 8 Gen 1"
-      BUILD_CONFIGS="vendor/waipio_GKI.config vendor/oplus/waipio_GKI.config vendor/debugfs.config"
-      OFFICIAL_BUILD_TARGET="waipio"
-      OFFICIAL_GKI_FRAGMENT="arch/arm64/configs/vendor/waipio_GKI.config"
-      ;;
-    sm8550)
-      PLATFORM_SLUG="8gen2"
-      PLATFORM_NAME="Snapdragon 8 Gen 2"
-      BUILD_CONFIGS="vendor/kalama_GKI.config vendor/oplus/kalama_GKI.config vendor/debugfs.config"
-      OFFICIAL_BUILD_TARGET="kalama"
-      OFFICIAL_GKI_FRAGMENT="arch/arm64/configs/vendor/kalama_GKI.config"
-      ;;
-    sm8650)
-      PLATFORM_SLUG="8gen3"
-      PLATFORM_NAME="Snapdragon 8 Gen 3"
-      BUILD_CONFIGS="vendor/pineapple_GKI.config vendor/oplus/pineapple_GKI.config"
-      OFFICIAL_BUILD_TARGET="pineapple"
-      OFFICIAL_GKI_FRAGMENT="arch/arm64/configs/vendor/pineapple_GKI.config"
-      ;;
-  esac
+  IFS=$'\x1f' read -r \
+    PROFILE_ID SOC TARGET_NAME DEVICE_CODENAMES DEVICE_NAMES \
+    KERNEL_SOURCE SOURCE_LAYOUT KERNEL_REPO_OVERRIDE \
+    REQUIRED_KERNEL_BRANCH RECOMMENDED_KERNEL_BRANCH \
+    MODULES_REPO_OVERRIDE MODULES_BRANCH_OVERRIDE KERNEL_MAKE_FLAGS \
+    UPSTREAM_SOC PLATFORM_SLUG PLATFORM_NAME BUILD_CONFIGS \
+    OFFICIAL_BUILD_TARGET OFFICIAL_GKI_FRAGMENT SOURCE_NAME SOURCE_SLUG \
+    <<< "$resolved_tsv"
+}
 
-  case "$KERNEL_SOURCE" in
-    OnePlusOSS)
-      SOURCE_NAME="OnePlus official source"
-      SOURCE_SLUG="oneplus-official"
-      ;;
-    LineageOS)
-      SOURCE_NAME="LineageOS"
-      SOURCE_SLUG="lineageos"
-      ;;
-    LunarisOS)
-      SOURCE_NAME="LunarisOS (OnePlus 11)"
-      SOURCE_SLUG="lunarisos"
-      ;;
-    gaurav-paul9)
-      SOURCE_NAME="Lunaris-AOSP (OnePlus 12R)"
-      SOURCE_SLUG="lunaris-aosp"
-      ;;
-    lineage-ovaltine-dev)
-      SOURCE_NAME="LineageOS community (ovaltine)"
-      SOURCE_SLUG="lineage-community"
-      ;;
-    crdroidandroid)
-      SOURCE_NAME="crDroid"
-      SOURCE_SLUG="crdroid"
-      ;;
-    OnePlus12R-development)
-      SOURCE_NAME="OnePlus 12R development"
-      SOURCE_SLUG="oneplus12r-dev"
-      ;;
-    OnePlus-Nord-CE4-development)
-      SOURCE_NAME="OnePlus Nord CE4 development"
-      SOURCE_SLUG="oneplus-nord-ce4-dev"
-      ;;
-  esac
+# Index the menu and legacy aliases once. Capability checks run repeatedly
+# during integration, configuration, verification and packaging.
+declare -gA ROOT_TYPES=() ROOT_CAPABILITIES=()
+while IFS=$'\x1f' read -r _name _alias _type _flags; do
+  ROOT_TYPES["$_name"]="$_type"
+  if [[ -n "$_alias" ]]; then
+    ROOT_TYPES["$_alias"]="$_type"
+  fi
+  ROOT_CAPABILITIES["$_type"]="$_flags"
+done < <(jq -r '
+  def flag: if . then 1 else 0 end;
+  .root_solutions[] |
+  [.name, (.alias // ""), .type, .flavor, (.susfs|flag), (.nomount|flag),
+   (.zeromount|flag), (.kpm_abi|flag), (.kpm_abi // "")] | join("\u001f")
+' "$PROFILES_JSON")
+
+parse_ksu_capabilities() {
+  local ksu_type="${1:-None}"
+  if [[ -z "${ROOT_CAPABILITIES[$ksu_type]:-}" ]]; then
+    echo "::error::Unsupported root type: $ksu_type" >&2
+    return 1
+  fi
+  IFS=$'\x1f' read -r ROOT_FLAVOR ENABLE_SUSFS ENABLE_NOMOUNT ENABLE_ZEROMOUNT \
+    ENABLE_KPM KPM_ABI_VERSION <<< "${ROOT_CAPABILITIES[$ksu_type]}"
 }
 
 resolve_root_solution() {
-  case "$1" in
-    "No root changes") KSU_TYPE="None" ;;
-    "Official KernelSU") KSU_TYPE="Official-KernelSU" ;;
-    "KernelSU-Next") KSU_TYPE="KernelSU-Next" ;;
-    "KernelSU-Next + SUSFS") KSU_TYPE="KernelSU-Next-with-susfs" ;;
-    "KernelSU-Next + SUSFS + NoMount (experimental)") KSU_TYPE="KernelSU-Next-with-susfs-nomount" ;;
-    "KernelSU-Next + SUSFS + ZeroMount (experimental)") KSU_TYPE="KernelSU-Next-with-susfs-zeromount" ;;
-    "KowSU") KSU_TYPE="KowSU" ;;
-    "FinaSU (experimental)") KSU_TYPE="FinaSU" ;;
-    "FinaSU + SUSFS (experimental)") KSU_TYPE="FinaSU-with-susfs" ;;
-    "FinaSU + NoMount (experimental)") KSU_TYPE="FinaSU-with-nomount" ;;
-    "FinaSU + SUSFS + NoMount (experimental)") KSU_TYPE="FinaSU-with-susfs-nomount" ;;
-    "SukiSU Ultra + KPM (experimental)") KSU_TYPE="SukiSU-Ultra-with-KPM" ;;
-    "SukiSU Ultra + SUSFS + KPM (experimental)") KSU_TYPE="SukiSU-Ultra-with-susfs-KPM" ;;
-    "SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)") KSU_TYPE="SukiSU-Ultra-with-susfs-zeromount-KPM" ;;
-    "SukiSU Ultra + SUSFS + NoMount + KPM (experimental)") KSU_TYPE="SukiSU-Ultra-with-susfs-nomount-KPM" ;;
-    # Keep existing workflow_dispatch clients working after the upstream rename.
-    "BakaSU"|"ReSukiSU") KSU_TYPE="BakaSU" ;;
-    "BakaSU + SUSFS"|"ReSukiSU + susfs") KSU_TYPE="BakaSU-with-susfs" ;;
-    "BakaSU + SUSFS + ZeroMount (experimental)"|"ReSukiSU + SUSFS + ZeroMount (experimental)") KSU_TYPE="BakaSU-with-susfs-zeromount" ;;
-    "BakaSU + SUSFS + NoMount (experimental)"|"ReSukiSU + SUSFS + NoMount (experimental)") KSU_TYPE="BakaSU-with-susfs-nomount" ;;
+  if [[ -z "$1" || -z "${ROOT_TYPES[$1]:-}" ]]; then
+    echo "::error::Unsupported root solution: $1"
+    return 1
+  fi
+  KSU_TYPE="${ROOT_TYPES[$1]}"
+  parse_ksu_capabilities "$KSU_TYPE"
+}
+
+expand_root_selection() {
+  local solution="${1:-}"
+  local addons="${2:-None}"
+  [[ -n "$addons" ]] || addons="None"
+
+  if [[ -z "$solution" ]]; then
+    echo "::error::Root solution is required." >&2
+    return 1
+  fi
+
+  case "$addons" in
+    "None"|"SUSFS"|"SUSFS + NoMount (experimental)"|"SUSFS + ZeroMount (experimental)"|"NoMount only (FinaSU experimental)") ;;
     *)
-      echo "::error::Unsupported root solution: $1"
+      echo "::error::Unsupported root add-on: $addons" >&2
       return 1
       ;;
   esac
+
+  case "$solution" in
+    "Build all 3 featured SUSFS variants (batch)")
+      if [[ "$addons" != "None" ]]; then
+        echo "::error::Legacy batch preset '$solution' cannot be combined with add-on '$addons'. Select 'None'." >&2
+        return 1
+      fi
+      printf '%s\n' '["SukiSU Nova + SUSFS + NoMount + KPM (experimental)","BakaSU + SUSFS + NoMount (experimental)","KernelSU-Next + SUSFS + NoMount (experimental)"]'
+      return 0
+      ;;
+    "Build all 3 ZeroMount variants (batch)")
+      if [[ "$addons" != "None" ]]; then
+        echo "::error::Legacy batch preset '$solution' cannot be combined with add-on '$addons'. Select 'None'." >&2
+        return 1
+      fi
+      printf '%s\n' '["SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)","BakaSU + SUSFS + ZeroMount (experimental)","KernelSU-Next + SUSFS + ZeroMount (experimental)"]'
+      return 0
+      ;;
+    "Batch (SukiSU + BakaSU + KernelSU-Next)")
+      case "$addons" in
+        "None")
+          printf '%s\n' '["SukiSU Nova + KPM (experimental)","BakaSU","KernelSU-Next"]'
+          ;;
+        "SUSFS")
+          printf '%s\n' '["SukiSU Nova + SUSFS + KPM (experimental)","BakaSU + SUSFS","KernelSU-Next + SUSFS"]'
+          ;;
+        "SUSFS + NoMount (experimental)")
+          printf '%s\n' '["SukiSU Nova + SUSFS + NoMount + KPM (experimental)","BakaSU + SUSFS + NoMount (experimental)","KernelSU-Next + SUSFS + NoMount (experimental)"]'
+          ;;
+        "SUSFS + ZeroMount (experimental)")
+          printf '%s\n' '["SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)","BakaSU + SUSFS + ZeroMount (experimental)","KernelSU-Next + SUSFS + ZeroMount (experimental)"]'
+          ;;
+        "NoMount only (FinaSU experimental)")
+          echo "::error::'NoMount only (FinaSU experimental)' is only supported by FinaSU. Select 'SUSFS + NoMount (experimental)' for the 3-variant batch." >&2
+          return 1
+          ;;
+      esac
+      return 0
+      ;;
+    "No root changes")
+      if [[ "$addons" != "None" ]]; then
+        echo "::error::Add-on '$addons' requires a compatible root solution (KernelSU-Next, BakaSU, SukiSU, FinaSU, or Batch). Select 'None' for 'No root changes'." >&2
+        return 1
+      fi
+      jq -cn --arg root "$solution" '[$root]'
+      return 0
+      ;;
+    "Official KernelSU"|"KowSU")
+      if [[ "$addons" != "None" ]]; then
+        echo "::error::$solution does not support SUSFS, NoMount, or ZeroMount add-ons. Select 'None'." >&2
+        return 1
+      fi
+      jq -cn --arg root "$solution" '[$root]'
+      return 0
+      ;;
+    "KernelSU-Next")
+      case "$addons" in
+        "None") jq -cn '["KernelSU-Next"]' ;;
+        "SUSFS") jq -cn '["KernelSU-Next + SUSFS"]' ;;
+        "SUSFS + NoMount (experimental)") jq -cn '["KernelSU-Next + SUSFS + NoMount (experimental)"]' ;;
+        "SUSFS + ZeroMount (experimental)") jq -cn '["KernelSU-Next + SUSFS + ZeroMount (experimental)"]' ;;
+        "NoMount only (FinaSU experimental)")
+          echo "::error::'NoMount only (FinaSU experimental)' is only supported by FinaSU. Use 'SUSFS + NoMount (experimental)' for KernelSU-Next." >&2
+          return 1
+          ;;
+      esac
+      return 0
+      ;;
+    "BakaSU")
+      case "$addons" in
+        "None") jq -cn '["BakaSU"]' ;;
+        "SUSFS") jq -cn '["BakaSU + SUSFS"]' ;;
+        "SUSFS + NoMount (experimental)") jq -cn '["BakaSU + SUSFS + NoMount (experimental)"]' ;;
+        "SUSFS + ZeroMount (experimental)") jq -cn '["BakaSU + SUSFS + ZeroMount (experimental)"]' ;;
+        "NoMount only (FinaSU experimental)")
+          echo "::error::'NoMount only (FinaSU experimental)' is only supported by FinaSU. Use 'SUSFS + NoMount (experimental)' for BakaSU." >&2
+          return 1
+          ;;
+      esac
+      return 0
+      ;;
+    "SukiSU + KPM (experimental)")
+      case "$addons" in
+        "None") jq -cn '["SukiSU Nova + KPM (experimental)"]' ;;
+        "SUSFS") jq -cn '["SukiSU Nova + SUSFS + KPM (experimental)"]' ;;
+        "SUSFS + NoMount (experimental)") jq -cn '["SukiSU Nova + SUSFS + NoMount + KPM (experimental)"]' ;;
+        "SUSFS + ZeroMount (experimental)") jq -cn '["SukiSU Ultra + SUSFS + ZeroMount + KPM (experimental)"]' ;;
+        "NoMount only (FinaSU experimental)")
+          echo "::error::'NoMount only (FinaSU experimental)' is only supported by FinaSU. Use 'SUSFS + NoMount (experimental)' for SukiSU." >&2
+          return 1
+          ;;
+      esac
+      return 0
+      ;;
+    "FinaSU (experimental)")
+      case "$addons" in
+        "None") jq -cn '["FinaSU (experimental)"]' ;;
+        "SUSFS") jq -cn '["FinaSU + SUSFS (experimental)"]' ;;
+        "NoMount only (FinaSU experimental)") jq -cn '["FinaSU + NoMount (experimental)"]' ;;
+        "SUSFS + NoMount (experimental)") jq -cn '["FinaSU + SUSFS + NoMount (experimental)"]' ;;
+        "SUSFS + ZeroMount (experimental)")
+          echo "::error::FinaSU does not support ZeroMount. Choose 'None', 'SUSFS', 'NoMount only (FinaSU experimental)', or 'SUSFS + NoMount (experimental)'." >&2
+          return 1
+          ;;
+      esac
+      return 0
+      ;;
+  esac
+
+  if [[ -n "${ROOT_TYPES[$solution]:-}" ]]; then
+    if [[ "$addons" != "None" ]]; then
+      echo "::error::Preset '$solution' already encodes its add-ons and cannot be combined with '$addons'. Select 'None' or choose the base root engine." >&2
+      return 1
+    fi
+    jq -cn --arg root "$solution" '[$root]'
+    return 0
+  fi
+
+  echo "::error::Unsupported root solution: $solution" >&2
+  return 1
 }
 
 resolve_clang_version() {
@@ -378,58 +309,58 @@ resolve_susfs_settings() {
 
 su_session_compatible_susfs_commit() {
   local susfs_ref="$1"
+  local commit="${SUSFS_SU_SESSION_V23_COMMITS[$susfs_ref]:-}"
 
-  # Keep every kernel branch pinned to a SUSFS v2.3.0 revision whose KernelSU
-  # patch matches the su-session fd ABI in the pinned SukiSU Ultra and BakaSU
-  # drivers. Newer patches require preinit and external SELinux hooks that
-  # these driver revisions do not export.
-  # Updated through 2026-09-15: includes the enabled-features NULL-deref fix,
-  # corrected CTIME spoof bit, and super.c declaration compatibility fix.
-  # Later upstream revisions change the KernelSU patch and need a new adapter.
-  # The revisions share that KernelSU patch but retain branch-specific patches.
-  case "$susfs_ref" in
-    gki-android13-5.10) echo "7b08b969e3577d282b352a267cb343b02b707d2a" ;;
-    gki-android13-5.15) echo "adaef1c599e770707311ad36b015a0de3f30ac28" ;;
-    gki-android14-5.15) echo "ffa69590787d097f54cb60ed79fa6fd5e285bb41" ;;
-    gki-android14-6.1) echo "2e9f720d3af25e2c6678633cc5be82edae9708b3" ;;
-    *)
-      echo "::error::No su-session-compatible SUSFS commit is pinned for $susfs_ref" >&2
-      return 1
-      ;;
-  esac
+  if [[ -z "$commit" ]]; then
+    echo "::error::No su-session-compatible SUSFS commit is pinned for $susfs_ref" >&2
+    return 1
+  fi
+  printf '%s\n' "$commit"
 }
 
 susfs_v24_commit() {
-  case "$1" in
-    gki-android13-5.10) echo 787b6b6cd2da0d221c6eafa0a0b618900307bbf0 ;;
-    gki-android13-5.15) echo 5ce1171a03e2a165515e119222ad8f22f6d3046b ;;
-    gki-android14-5.15) echo bb8ec39b1eb4c9b49061f96fb25abdb090accdb8 ;;
-    gki-android14-6.1) echo 84b95fd9aa1e653a8a876ccfb7ef47cff4e47586 ;;
-    *) echo "::error::No SUSFS v2.4.0 revision is pinned for $1" >&2; return 1 ;;
-  esac
+  local susfs_ref="$1"
+  local commit="${SUSFS_V24_COMMITS[$susfs_ref]:-}"
+
+  if [[ -z "$commit" ]]; then
+    echo "::error::No SUSFS v2.4.0 revision is pinned for $susfs_ref" >&2
+    return 1
+  fi
+  printf '%s\n' "$commit"
 }
 
 kernelsu_next_zeromount_susfs_commit() {
-  # The pinned ZeroMount patches expect the v2.3.0 VFS layout.
-  case "$1" in
-    gki-android13-5.10) echo cfa82d53371b2dacb3ed79e31cb62a9cc349b5d5 ;;
-    gki-android13-5.15) echo e30f1502a870434150efb16bd4a0d33277d7da57 ;;
-    gki-android14-5.15) echo 251a2ec4038ba241609fb4ad032ea0990cffa691 ;;
-    gki-android14-6.1) echo ee155a1ad4219804a7c54cb39dd4fa1b5c2a3fa4 ;;
-    *) echo "::error::No ZeroMount-compatible KernelSU-Next SUSFS revision for $1" >&2; return 1 ;;
-  esac
+  local susfs_ref="$1"
+  local commit="${SUSFS_KSUN_ZEROMOUNT_V23_COMMITS[$susfs_ref]:-}"
+
+  if [[ -z "$commit" ]]; then
+    echo "::error::No ZeroMount-compatible KernelSU-Next SUSFS revision for $susfs_ref" >&2
+    return 1
+  fi
+  printf '%s\n' "$commit"
 }
 
 infer_android_versions() {
-  local branch="$1"
-
-  case "$branch" in
-    lineage-24*|seventeen*|android17*|17.*) SUPPORTED_ANDROID_VERSIONS="17" ;;
-    lineage-19.1*|oneplus/*_s_12*|oneplus_*_s_12*) SUPPORTED_ANDROID_VERSIONS="12" ;;
-    lineage-20*|thirteen*|android13*|13.*|oneplus/*_t_13*|oneplus_*_t_13*) SUPPORTED_ANDROID_VERSIONS="13" ;;
-    lineage-21*|fourteen*|android14*|14.*|oneplus/*_u_14*|oneplus_*_u_14*) SUPPORTED_ANDROID_VERSIONS="14" ;;
-    lineage-22*|fifteen*|android15*|15.*|oneplus/*_v_15*|oneplus_*_v_15*) SUPPORTED_ANDROID_VERSIONS="15" ;;
-    16.0|lineage-23*|sixteen*|lunaris-16.2|android16*|16.*|oneplus/*_b_16*|oneplus_*_b_16*) SUPPORTED_ANDROID_VERSIONS="16" ;;
-    *) SUPPORTED_ANDROID_VERSIONS="" ;;
-  esac
+  local branch="$1" version
+  SUPPORTED_ANDROID_VERSIONS=""
+  # Recognize complete ROM branches. A GKI base like android14-6.1
+  # does not identify the Android version running on the device.
+  if [[ "$branch" =~ ^lineage-(19[.]1|2[0-4]([.][0-9]+)?)$ ]]; then
+    version="${BASH_REMATCH[1]}"
+    SUPPORTED_ANDROID_VERSIONS="$((${version%%.*} - 7))"
+  elif [[ "$branch" =~ ^(1[2-7])[.][0-9]+$ || "$branch" =~ ^android(1[2-7])(-qpr[0-9]+)?$ ]]; then
+    SUPPORTED_ANDROID_VERSIONS="${BASH_REMATCH[1]}"
+  elif [[ "$branch" =~ ^(thirteen|fourteen|fifteen|sixteen|seventeen)(-qpr[0-9]+)?$ ]]; then
+    case "${BASH_REMATCH[1]}" in
+      thirteen) SUPPORTED_ANDROID_VERSIONS=13 ;;
+      fourteen) SUPPORTED_ANDROID_VERSIONS=14 ;;
+      fifteen) SUPPORTED_ANDROID_VERSIONS=15 ;;
+      sixteen) SUPPORTED_ANDROID_VERSIONS=16 ;;
+      seventeen) SUPPORTED_ANDROID_VERSIONS=17 ;;
+    esac
+  elif [[ "$branch" == lunaris-16.2 ]]; then
+    SUPPORTED_ANDROID_VERSIONS=16
+  elif [[ "$branch" =~ ^oneplus[/_]sm[0-9]+_(s_12|t_13|u_14|v_15|b_16)([.][0-9]+){0,2}_oneplus_?[[:alnum:]_]+$ ]]; then
+    SUPPORTED_ANDROID_VERSIONS="${BASH_REMATCH[1]#*_}"
+  fi
 }
