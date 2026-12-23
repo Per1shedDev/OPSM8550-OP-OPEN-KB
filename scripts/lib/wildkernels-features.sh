@@ -35,12 +35,12 @@ apply_wildkernels_patch() {
 resolve_latest_default_branch() {
   local repository="$1" refs branch
   refs="$(git ls-remote --symref "$repository" HEAD)"
-  branch="$(awk '$1 == "ref:" && $3 == "HEAD" { sub(/^refs\\/heads\\//, "", $2); print $2; exit }' <<< "$refs")"
+  branch="$(awk '$1 == "ref:" && $3 == "HEAD" { sub("refs/heads/", "", $2); print $2; exit }' <<< "$refs")"
   if [[ -z "$branch" ]]; then
     echo "::error::Could not resolve the default branch for $repository"
     return 1
   fi
-  printf '%s\\n' "$branch"
+  printf '%s\n' "$branch"
 }
 
 fetch_latest_default_branch() {
