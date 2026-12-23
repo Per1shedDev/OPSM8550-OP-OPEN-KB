@@ -57,6 +57,7 @@ on:
           - SM8650 | OnePlus 12 | OnePlus official
           - SM8650 | OnePlus 12 | LineageOS (recommended)
           - SM8650 | OnePlus 12 | crDroid
+          - SM8550 | OnePlus Open | crDroid
       kernel_branch:
         description: Auto-detect recommended branch, crDroid A16+A17 batch, or an active ROM branch (use Advanced workflow for legacy branches)
         required: true
