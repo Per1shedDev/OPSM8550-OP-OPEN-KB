@@ -188,6 +188,13 @@ make "${MAKE_ARGS[@]}" gki_defconfig "${ACTIVE_CONFIG_ARRAY[@]}"
 apply_variant_configs out/.config
 apply_rom_gki_module_compat_config out/.config
 apply_wildkernels_prerequisite_config out/.config
+# Enabling Kconfig parent menus (for example TCP_CONG_ADVANCED) does not
+# materialize their child symbols in .config until Kconfig is re-evaluated.
+# Resolve prerequisites first so the WildKernels feature writer can safely
+# set newly visible child options such as CONFIG_TCP_CONG_BBR.
+if wildkernels_enabled; then
+  make "${MAKE_ARGS[@]}" olddefconfig
+fi
 apply_wildkernels_config out/.config
 make "${MAKE_ARGS[@]}" olddefconfig
 verify_wildkernels_power_source
