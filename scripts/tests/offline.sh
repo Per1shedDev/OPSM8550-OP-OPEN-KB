@@ -31,6 +31,7 @@ trap 'rm -rf "$log_dir"' EXIT
 suites=(
   "bash:scripts/tests/profile-data-test.sh"
   "bash:scripts/tests/config-verify-test.sh"
+  "bash:scripts/tests/wildkernels-features-test.sh"
   "bash:scripts/tests/integrations-compat-test.sh"
   "bash:scripts/tests/anykernel-package-test.sh"
   "bash:scripts/tests/kpm-image-test.sh"
