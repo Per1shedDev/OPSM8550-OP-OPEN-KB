@@ -254,7 +254,7 @@ jobs:
       - name: Set build metadata
         id: metadata
         env:
-          BUILD_INPUT_HASH: ${{ hashFiles('scripts/config/pins.json', 'scripts/config/profiles.json', 'scripts/resolve-profile.sh', 'scripts/compile-kernel.sh', 'scripts/lib/pins.sh', 'scripts/lib/profile-data.sh', 'scripts/lib/root-source.sh', 'scripts/lib/finasu-release.sh', 'scripts/lib/finasu-manager.sh', 'scripts/lib/finasu-integration.sh', 'scripts/lib/kernel-helpers.sh', 'scripts/lib/ksu-setup.sh', 'scripts/lib/ksu-uapi.sh', 'scripts/lib/susfs-apply.sh', 'scripts/lib/nomount-setup.sh', 'scripts/lib/zeromount-setup.sh', 'scripts/patches/*.patch', 'scripts/download-clang.sh') }}
+          BUILD_INPUT_HASH: ${{ hashFiles('scripts/config/pins.json', 'scripts/config/profiles.json', 'scripts/resolve-profile.sh', 'scripts/compile-kernel.sh', 'scripts/lib/pins.sh', 'scripts/lib/profile-data.sh', 'scripts/lib/root-source.sh', 'scripts/lib/finasu-release.sh', 'scripts/lib/finasu-manager.sh', 'scripts/lib/finasu-integration.sh', 'scripts/lib/kernel-helpers.sh', 'scripts/lib/ksu-setup.sh', 'scripts/lib/ksu-uapi.sh', 'scripts/lib/susfs-apply.sh', 'scripts/lib/nomount-setup.sh', 'scripts/lib/zeromount-setup.sh', 'scripts/lib/wildkernels-features.sh', 'scripts/patches/*.patch', 'scripts/download-clang.sh') }}
         run: bash scripts/set-build-metadata.sh
 
       - name: Set Clang cache prefix
