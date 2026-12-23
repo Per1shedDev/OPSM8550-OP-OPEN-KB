@@ -91,9 +91,9 @@ install_wildkernels_bbg() {
   [[ "$bbg_commit" =~ ^[0-9a-f]{40}$ ]]
   echo "[wildkernels] Latest Baseband-guard default-branch commit: $bbg_commit"
 
-  # The upstream Makefile tries to unshallow itself during Kbuild. The exact
-  # commit is already pinned; remove that network operation so compilation is
-  # deterministic and can proceed without fetching more history.
+  # The upstream Makefile tries to unshallow itself during Kbuild. The latest
+  # default-branch commit is already fetched; remove that network operation so
+  # compilation can proceed without fetching more history.
   sed -i '/fetch --unshallow/d' "$bbg_dir/Makefile"
 
   register_wildkernels_bbg
