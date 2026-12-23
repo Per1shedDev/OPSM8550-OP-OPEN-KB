@@ -31,6 +31,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "${SCRIPT_DIR}/lib/zeromount-setup.sh"
 # shellcheck source=lib/verify.sh
 . "${SCRIPT_DIR}/lib/verify.sh"
+# shellcheck source=lib/wildkernels-features.sh
+. "${SCRIPT_DIR}/lib/wildkernels-features.sh"
 
 : "${GITHUB_WORKSPACE:?}"
 : "${GITHUB_STEP_SUMMARY:?}"
@@ -144,6 +146,10 @@ fi
 
 apply_ksu_uapi_backports
 
+# OnePlus Open-only WildKernels backports must modify the checked-out kernel
+# tree before Kconfig generation and compilation.
+apply_wildkernels_source_patches
+
 if [[ "$ENABLE_ZEROMOUNT" == 1 ]]; then
   : "${ZEROMOUNT_REPO:?}"
   : "${ZEROMOUNT_COMMIT:?}"
@@ -181,7 +187,11 @@ apply_rom_gki_module_compat_config arch/arm64/configs/gki_defconfig
 make "${MAKE_ARGS[@]}" gki_defconfig "${ACTIVE_CONFIG_ARRAY[@]}"
 apply_variant_configs out/.config
 apply_rom_gki_module_compat_config out/.config
+apply_wildkernels_prerequisite_config out/.config
+apply_wildkernels_config out/.config
 make "${MAKE_ARGS[@]}" olddefconfig
+verify_wildkernels_power_source
+verify_wildkernels_config out/.config
 
 require_config_enabled  out/.config CONFIG_MODULES
 require_config_enabled  out/.config CONFIG_MODULE_UNLOAD
