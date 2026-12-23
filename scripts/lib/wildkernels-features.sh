@@ -7,9 +7,7 @@
 set -euo pipefail
 
 WILDKERNELS_PATCH_REPO="https://github.com/WildKernels/kernel_patches.git"
-WILDKERNELS_PATCH_COMMIT="c25b0bc52b1dd533db5152c194eba4b6ce262ce0"
 BBG_REPO="https://github.com/vc-teahouse/Baseband-guard.git"
-BBG_COMMIT="48d9fdea643bcb41d204541400e9d8656b97a54f"
 
 wildkernels_enabled() {
   [[ "${PROFILE_ID:-}" == "sm8550-oneplus-open-crdroid" ]]
@@ -34,18 +32,36 @@ apply_wildkernels_patch() {
   fi
 }
 
-prepare_wildkernels_patchset() {
-  local destination="$1"
+resolve_latest_default_branch() {
+  local repository="$1" refs branch
+  refs="$(git ls-remote --symref "$repository" HEAD)"
+  branch="$(awk '$1 == "ref:" && $3 == "HEAD" { sub(/^refs\\/heads\\//, "", $2); print $2; exit }' <<< "$refs")"
+  if [[ -z "$branch" ]]; then
+    echo "::error::Could not resolve the default branch for $repository"
+    return 1
+  fi
+  printf '%s\\n' "$branch"
+}
+
+fetch_latest_default_branch() {
+  local repository="$1" destination="$2" branch
+  branch="$(resolve_latest_default_branch "$repository")"
   if [[ -d "$destination/.git" ]]; then
-    git -C "$destination" fetch --depth=1 origin "$WILDKERNELS_PATCH_COMMIT"
-    git -C "$destination" checkout --detach "$WILDKERNELS_PATCH_COMMIT"
+    git -C "$destination" remote set-url origin "$repository"
   else
     git init -q "$destination"
-    git -C "$destination" remote add origin "$WILDKERNELS_PATCH_REPO"
-    git -C "$destination" fetch --depth=1 origin "$WILDKERNELS_PATCH_COMMIT"
-    git -C "$destination" checkout -q --detach FETCH_HEAD
+    git -C "$destination" remote add origin "$repository"
   fi
-  [[ "$(git -C "$destination" rev-parse HEAD)" == "$WILDKERNELS_PATCH_COMMIT" ]]
+  git -C "$destination" fetch --depth=1 origin "$branch"
+  git -C "$destination" checkout -q --detach FETCH_HEAD
+  git -C "$destination" rev-parse HEAD
+}
+
+prepare_wildkernels_patchset() {
+  local destination="$1" commit
+  commit="$(fetch_latest_default_branch "$WILDKERNELS_PATCH_REPO" "$destination")"
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+  echo "[wildkernels] Latest kernel_patches default-branch commit: $commit"
 }
 
 register_wildkernels_bbg() {
@@ -70,12 +86,10 @@ install_wildkernels_bbg() {
   wildkernels_enabled || return 0
   local bbg_dir="security/baseband-guard"
 
-  if [[ ! -d "$bbg_dir/.git" ]]; then
-    git clone --depth=1 "$BBG_REPO" "$bbg_dir"
-  fi
-  git -C "$bbg_dir" fetch --depth=1 origin "$BBG_COMMIT"
-  git -C "$bbg_dir" checkout -q --detach "$BBG_COMMIT"
-  [[ "$(git -C "$bbg_dir" rev-parse HEAD)" == "$BBG_COMMIT" ]]
+  local bbg_commit
+  bbg_commit="$(fetch_latest_default_branch "$BBG_REPO" "$bbg_dir")"
+  [[ "$bbg_commit" =~ ^[0-9a-f]{40}$ ]]
+  echo "[wildkernels] Latest Baseband-guard default-branch commit: $bbg_commit"
 
   # The upstream Makefile tries to unshallow itself during Kbuild. The exact
   # commit is already pinned; remove that network operation so compilation is
@@ -85,7 +99,7 @@ install_wildkernels_bbg() {
   register_wildkernels_bbg
 
   {
-    echo "- BBG source: vc-teahouse/Baseband-guard@$BBG_COMMIT"
+    echo "- BBG source: vc-teahouse/Baseband-guard@$bbg_commit (latest default-branch HEAD at build time)"
     echo "- BBG boot/recovery protection switches remain disabled by default"
   } >> "${GITHUB_STEP_SUMMARY:?}"
 }
@@ -140,7 +154,7 @@ apply_wildkernels_source_patches() {
 
   {
     echo "### WildKernels selective backports"
-    echo "- Patch source: WildKernels/kernel_patches@$WILDKERNELS_PATCH_COMMIT"
+    echo "- Patch source: WildKernels/kernel_patches (latest default-branch HEAD fetched at build time)"
     echo "- Applied: BBRv3/TCP PLB, NTSync, OPLUS SDP 900 mA, IPv6 NAT fix, Unicode fix, Droidspaces 5.15 SYSVIPC kABI backport (POSIX_MQUEUE padding is inapplicable)"
     echo "- Optional optimizations are applied only when their patches match this exact crDroid source"
     echo "- Not imported: OnePlus stock-kernel tree, vendor root stack, MGLO/ML-guided compiler profile"
