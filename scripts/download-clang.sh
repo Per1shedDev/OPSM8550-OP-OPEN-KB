@@ -1,24 +1,16 @@
 #!/usr/bin/env bash
 #
-# Download the AOSP Clang toolchain requested in $CLANG_VERSION into
-# toolchains/${CLANG_VERSION}. Intended to be skipped when the cache hits.
+# Validate restored tools before reuse. Only replace a cache after a complete download.
 #
 set -euo pipefail
 
 : "${CLANG_VERSION:?CLANG_VERSION must be set}"
 
-declare -A CLANG_URLS=(
-  [clang-r584948]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/b896c53892be0ae507473a9f3dce67907edf4965/clang-r584948.tar.gz"
-  [clang-r596125]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/b896c53892be0ae507473a9f3dce67907edf4965/clang-r596125.tar.gz"
-  [clang-r416183b1]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/2cddc8015b6a61bbcb8bb58e55d67e4e4b4db6d2/clang-r416183b1.tar.gz"
-  [clang-r450784d]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/c9c9d70ad5cb62dd761adccd87c34e8a35846a81/clang-r450784d.tar.gz"
-  [clang-r487747c]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/7154d3eddcb62ff7909a6ae2bf0c03e445e65bc4/clang-r487747c.tar.gz"
-  [clang-r536225]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/96266255abde668f1bf100bf2c47363b96b7a21e/clang-r536225.tar.gz"
-  [clang-r547379]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/9916fb51ccb914d62d35ad9a7b9b21d2ef046928/clang-r547379.tar.gz"
-  [clang-r563880c]="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/9916fb51ccb914d62d35ad9a7b9b21d2ef046928/clang-r563880c.tar.gz"
-)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/pins.sh
+. "${SCRIPT_DIR}/lib/pins.sh"
 
-URL="${CLANG_URLS[$CLANG_VERSION]:-}"
+URL="${CLANG_PIN_URLS[$CLANG_VERSION]:-}"
 if [[ -z "$URL" ]]; then
   echo "::error::Unsupported clang version: $CLANG_VERSION"
   exit 1
@@ -26,6 +18,32 @@ fi
 
 TARGET_DIR="toolchains/${CLANG_VERSION}"
 mkdir -p toolchains
+
+validate_clang() {
+  local root="$1" tool banner revision
+  for tool in clang clang++ llvm-nm ld.lld llvm-ar llvm-objcopy llvm-objdump llvm-readelf llvm-strip; do
+    test -x "$root/bin/$tool" || return 1
+  done
+  banner="$("$root/bin/clang" --version)" || return 1
+  "$root/bin/llvm-nm" --version >/dev/null || return 1
+  "$root/bin/ld.lld" --version >/dev/null || return 1
+  revision="${CLANG_VERSION#clang-}"
+  if ! grep -Fxq "based on $revision" "$root/AndroidVersion.txt" ||
+     [[ "$banner" != *"clang version "* ]] ||
+     [[ "$banner" =~ based[[:space:]]on[[:space:]](r[0-9]+[a-z0-9]*) && "${BASH_REMATCH[1]}" != "$revision" ]]; then
+    echo "::warning::Clang metadata or executable does not match $CLANG_VERSION."
+    return 1
+  fi
+  head -n 1 <<< "$banner"
+}
+
+if [[ -d "$TARGET_DIR" ]]; then
+  if validate_clang "$TARGET_DIR"; then
+    echo "[clang] Reusing validated $CLANG_VERSION."
+    exit 0
+  fi
+  echo "::warning::Invalid cached $CLANG_VERSION, downloading a replacement."
+fi
 
 STAGING_DIR="$(mktemp -d "toolchains/.${CLANG_VERSION}.XXXXXX")"
 trap 'rm -rf "$STAGING_DIR"' EXIT
@@ -38,16 +56,14 @@ for attempt in 1 2 3 4 5; do
   rm -rf "$STAGING_DIR/extracted"
   mkdir "$STAGING_DIR/extracted"
   echo "[clang] Download attempt $attempt/5: $CLANG_VERSION"
-  if curl --retry 2 --retry-delay 3 --retry-all-errors \
-       --connect-timeout 30 --max-time 1800 -fL "$URL" -o "$TMP_TAR" &&
-     gzip -t "$TMP_TAR" &&
+  if curl --connect-timeout 30 --max-time 600 -fL "$URL" -o "$TMP_TAR" &&
      tar -xzf "$TMP_TAR" -C "$STAGING_DIR/extracted" &&
-     test -x "$STAGING_DIR/extracted/bin/clang" &&
-     test -x "$STAGING_DIR/extracted/bin/llvm-nm" &&
-     "$STAGING_DIR/extracted/bin/clang" --version > "$STAGING_DIR/version.txt"; then
+     validate_clang "$STAGING_DIR/extracted"; then
     rm -rf "$TARGET_DIR"
     mv "$STAGING_DIR/extracted" "$TARGET_DIR"
-    head -n 1 "$STAGING_DIR/version.txt"
+    if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+      echo "clang_downloaded=true" >> "$GITHUB_OUTPUT"
+    fi
     exit 0
   fi
   echo "::warning::AOSP Clang download or archive validation failed (attempt $attempt/5)."
