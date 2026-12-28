@@ -10,7 +10,7 @@
 本專案使用 GitHub Actions，為搭載驍龍 7 Gen 3（SM7550）、8 Gen 1（SM8450）、8 Gen 2（SM8550）與 8 Gen 3（SM8650）的部分 OnePlus 機型建置 GKI 核心，可選整合 KernelSU-Next、BakaSU、SukiSU、FinaSU 等 Root 方案，以及 SUSFS / NoMount / ZeroMount 附加元件。核心與模組原始碼在建置時從上游取得並固定至特定提交；每次建置會產生附帶裝置驗證的 AnyKernel3 刷機包、核心 `Image`、建置資訊與校驗檔。
 
 > [!NOTE]
-> 儲存庫名稱中的 SM8550 為歷史原因，目前已支援 4 個平台、14 種機型與原始碼組合。
+> 儲存庫名稱中的 SM8550 為歷史原因，目前已支援 4 個平台、15 種機型與原始碼組合。
 
 > [!WARNING]
 > 刷入自訂核心可能導致手機無法開機。建置成功**不代表**核心與你的韌體、地區版本或 ROM 模組相容。刷機前請保留可還原的原廠 `boot` 映像檔，並先閱讀[刷機前檢查](#刷機前檢查)。使用本專案的風險由你自行承擔。
@@ -37,7 +37,7 @@
 
 1. **Fork** 本儲存庫，並在 Fork 儲存庫的 **Actions** 頁面啟用工作流程。
 2. 開啟 **Actions → Build OnePlus Kernel → Run workflow**（`build.yml`）。
-3. 依下表選擇五個選項：
+3. 依下表選擇六個選項：
 
 | 選項 | 選擇方法 |
 | --- | --- |
@@ -46,15 +46,33 @@
 | **Root solution** | 預設 `No root changes` 保留原始碼既有狀態（部分社群原始碼可能已內建 Root）。也可以選擇一個 Root 方案，或三合一批次建置。 |
 | **Root add-ons** | 預設 `None`，相容的 Root 方案可加上 SUSFS / NoMount / ZeroMount。不支援的組合會在規劃階段報錯。 |
 | **Build mode** | 初次嘗試或上游更新後，先選 `Patch/config validation only`。需要刷機包時再選 `Full build (artifact only)`。 |
+| **Performance profile** | *實驗性功能。* 第一次建置請保留預設 `Stock`，之後再嘗試 [A 日常、B 遊戲、C 省電或 D 均衡](docs/tuning.md)。 |
 
 4. 執行完成後，於執行頁面下載 `kernel-package-*` 產物（保留 14 天），再依[刷機前檢查](#刷機前檢查)操作。
+5. 最簡單的刷入方式是在 Recovery 中透過 `adb sideload` 刷入：在手機上選擇 **Apply update → Apply from ADB**，再於電腦執行 `adb sideload <kernel-package>.zip`。
+6. Enjoy it！
 
 **範例：** OnePlus 11 或 12R 使用 crDroid 12（Android 16）時，選擇 `SM8550 | OnePlus 11 / 12R | crDroid` 與 `16.0`。crDroid 13（Android 17）則選擇 `17.0`。
 
 > [!NOTE]
 > crDroid 13 基於 Android 17，對應分支為 `17.0`，請勿與 Android 分支 `13.0` 混淆。
 
-主工作流程會自動選擇推薦的 Clang，並維持嚴格的 GKI 模組檢查。只有在需要舊分支、指定編譯器或固定原始碼提交時，才使用[進階建置](#進階建置)。
+主工作流程會自動選擇推薦的 Clang，並維持嚴格的 GKI 模組檢查。只有在需要舊分支、指定編譯器、固定原始碼提交，或下方的進階效能選項時，才使用[進階建置](#進階建置)。
+
+### 選用：實驗性效能調校
+
+確認 `Stock` 版本能在手機上正常開機與使用後，可開啟 **Build OnePlus Kernel (Advanced / Debug)**（`build-advanced.yml`）進一步調校。除了 A–D 預設外，還提供：
+
+| 選項 | 作用 |
+| --- | --- |
+| `Performance` 預設 | 開啟 MGLRU、關閉 Lazy RCU、使用 Full Clang LTO，並附帶手動套用的 15% top-app 最低使用率與 swappiness 80。 |
+| 建置期覆寫 | `mglru`、`rcu_lazy`、`debug_checks`、`lto`（Full / Thin）、`optimization`（O2 / O3）與 `tcp_bbr`，會直接編譯進核心。 |
+| 手動執行期設定 | `cpu_uclamp`、`swappiness`、`zram` 與 `io_scheduler`，寫入刷機包內選用的 `performance.sh`。安裝程式**永遠不會**自動執行，需自行以 Root 套用。 |
+
+每個覆寫項預設為 `Preset`（跟隨所選預設）。選 `Stock` 則該項保留上游行為，選擇具體值則覆寫預設。
+
+> [!TIP]
+> 一次只改一個選項，並先執行 `Patch/config validation only`。請以相同分支、Root 與原始碼提交的 `Stock` 版本作為對照，實際在手機上量測後再日常使用。LTO 與 O3 最容易導致建置失敗或部分場景效能退步。各選項說明與手機端驗證方式請見 [docs/tuning.md](docs/tuning.md)（英文）。
 
 ## 選擇建置組態
 
@@ -76,6 +94,9 @@
 | OnePlus 12 | OxygenOS | `SM8650 \| OnePlus 12 \| OnePlus official` |
 | | LineageOS | `SM8650 \| OnePlus 12 \| LineageOS (recommended)` |
 | | crDroid | `SM8650 \| OnePlus 12 \| crDroid` |
+| | Resurrected Remix | `SM8650 \| OnePlus 12 \| Resurrected Remix` |
+
+OnePlus 12 使用 Resurrected Remix（Android 17）時，請選擇 **Auto (recommended)** 或 `rr-17.0`。OnePlus 11 的 RR 使用不同核心，目前沒有對應組態。
 
 各刷機包接受的裝置 ID、各原始碼說明與分支規則詳見 [docs/devices.md](docs/devices.md)。
 
@@ -95,7 +116,7 @@
 | `Batch (SukiSU + BakaSU + KernelSU-Next)` | 🧪 | 🧪 | 🧪 | 🧪 | — |
 
 - **SUSFS** 用於向應用程式隱藏 Root 痕跡。**NoMount** 與 **ZeroMount** 透過 VFS 路徑重新導向取代掛載，兩者不會同時啟用。
-- **請使用配套的管理器。** FinaSU 需要配套的 v2.1.1 管理器，核心驅動與管理器必須同步更新。
+- **請使用配套的管理器。** FinaSU 需要配套的 v2.2.1 管理器，核心驅動與管理器必須同步更新。
 - 批次模式會依所選附加元件，為三個 Root 方案各產生一個變體。
 
 固定版本、管理器配套關係、UAPI 版本與各方案細節詳見 [docs/root.md](docs/root.md)。
@@ -131,10 +152,11 @@
 | --- | --- |
 | 舊分支 | 主工作流程未列出的 Android 12–15 舊分支。 |
 | Clang 覆寫 | 指定 AOSP Clang 版本。與推薦版本不一致時會發出警告，一般建議維持 **Recommended**。 |
-| `source_commits` | 重現建置：手動指定一個分支，依序輸入核心與模組的 40 位小寫提交 SHA，中間以空格分隔（核心在前）。適用於全部機型，但自動分支與雙 Android 批次模式無法使用。 |
+| `source_commits` | 手動選擇單一分支，貼上[版本表](scripts/config/rom-releases.json)中的 crDroid ID（例如 `crDroid-12.14-20261120-salami`），或依序填入核心與模組的 40 位小寫 SHA，以空格分隔（適用所有機型）。留空則使用分支最新提交。[詳細說明](docs/devices.md#reproducing-a-source-pair) |
 | `op12_a16_source_commits` | 僅用於 OnePlus 12 crDroid `16.0` 的舊版固定方式。兩個提交輸入欄只能填寫其中一個。 |
 | `share_sources` | 批次建置時每個分支只下載一次原始碼。會增加一個前置任務，建議先比較耗時再常態啟用。 |
 | ROM GKI module compatibility | 僅限 OnePlus 12 crDroid。用於解決 `rfkill.ko` 導致 Wi-Fi 無法載入的實驗性選項，會降低模組保護，且無法消除 ABI 或韌體差異。 |
+| **Performance profile** | 進階版另提供 `Performance` 效能預設及 [10 個單項調整選項](docs/tuning.md)。 |
 
 分支規則、原始碼固定與 GKI 相容模式詳見 [docs/devices.md](docs/devices.md)。
 
@@ -186,7 +208,7 @@ ZIP 只接受建置分支對應的 Android 版本。請使用與 ROM 一致的�
 <details>
 <summary><b>FinaSU 管理器顯示未安裝</b></summary>
 
-請安裝 [docs/root.md](docs/root.md#finasu) 中列出的配套 FinaSU v2.1.1 管理器，並同步更新核心與管理器。
+請安裝 [docs/root.md](docs/root.md#finasu) 中列出的配套 FinaSU v2.2.1 管理器，並同步更新核心與管理器。
 </details>
 
 <details>

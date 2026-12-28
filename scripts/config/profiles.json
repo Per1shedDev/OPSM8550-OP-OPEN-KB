@@ -83,7 +83,11 @@
       "soc": "sm8550",
       "target_name": "OnePlus 11 / 12R",
       "device_codenames": "salami aston astonc",
-      "device_names": "salami OP591BL1 OP594DL1 aston OP5D35L1 astonc OP5CF9L1",
+      "device_names_by_codename": {
+        "salami": "salami OP591BL1 OP594DL1",
+        "aston": "aston OP5D35L1",
+        "astonc": "astonc OP5CF9L1"
+      },
       "kernel_source": "crdroidandroid",
       "source_layout": "community-flat",
       "kernel_make_flags": "CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_SALAMI_DTB=y CONFIG_ASTON_DTB=y"
@@ -154,6 +158,18 @@
       "kernel_make_flags": "CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_WAFFLE_DTB=y"
     },
     {
+      "name": "SM8650 | OnePlus 12 | Resurrected Remix",
+      "profile_id": "sm8650-oneplus12-resurrected-remix",
+      "required_kernel_branch": "rr-17.0",
+      "soc": "sm8650",
+      "target_name": "OnePlus 12",
+      "device_codenames": "waffle",
+      "device_names": "waffle OP5929L1 OP595DL1",
+      "kernel_source": "jeanrivera",
+      "source_layout": "community-flat",
+      "kernel_make_flags": "CONFIG_OPLUS_DEVICE_DTBS=y CONFIG_WAFFLE_DTB=y"
+    },
+    {
       "name": "SM8550 | OnePlus Open | crDroid",
       "profile_id": "sm8550-oneplus-open-crdroid",
       "soc": "sm8550",
@@ -211,6 +227,10 @@
     "LunarisOS": {
       "name": "LunarisOS (OnePlus 11)",
       "slug": "lunarisos"
+    },
+    "jeanrivera": {
+      "name": "Resurrected Remix (OnePlus 12)",
+      "slug": "resurrected-remix"
     },
     "gaurav-paul9": {
       "name": "Lunaris-AOSP (OnePlus 12R)",

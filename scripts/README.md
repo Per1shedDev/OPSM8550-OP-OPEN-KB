@@ -17,6 +17,7 @@ Shell implementation used by the GitHub Actions workflows.
 | `check-root-updates.sh` | Reports upstream release changes and branch divergence without modifying pins. |
 | `check-upstreams.sh` | Resolves all supported profiles against live upstream refs for the scheduled health workflow. |
 | `check-upstream-integrations.sh` | Resolves one source pair and smoke-tests each integration in a fresh checkout using shared local Git objects. |
+| `kernel_tuning.py` | Resolves [kernel presets](../docs/tuning.md), applies and checks Kconfig, and renders the optional runtime script. |
 | `resolve-profile.sh` | Resolves a valid device/source profile, branch, toolchain, add-ons, and every upstream input to exact commits. |
 | `plan-build.sh` | Locks kernel/modules per branch and shares root and NoMount revisions across branches. |
 | `set-build-metadata.sh` | Assigns package/diagnostics artifact names and branch-specific cache keys; Android batches add A16/A17 labels. |
@@ -152,7 +153,7 @@ driver/manager config, and exclusion of the existing SUSFS patch pipeline.
 Its upstream-health entries compile the driver on 5.10, 5.15, and 6.1 profiles.
 `tests/finasu-manager-test.sh` runs the real pinned FinaSU Kbuild and certificate
 matcher against its public release certificate (unchanged from v1.2.1 to
-v2.1.1). It reproduces rejection
+v2.2.1). It reproduces rejection
 with the upstream default key, verifies our release-slot arguments authorize
 FinaSU while other preset managers stay untrusted, and rejects an Image missing
 the release certificate hash. Each FinaSU build also runs this matcher test

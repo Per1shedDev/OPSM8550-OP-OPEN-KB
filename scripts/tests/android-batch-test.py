@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
 """Exercise six-job metadata and release staging with identical source commits."""
+import datetime
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 
 scripts = Path(__file__).resolve().parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(scripts))
+from kernel_tuning import runtime_script
+
 roots = ("SukiSU-Ultra-with-susfs-nomount-KPM", "BakaSU-with-susfs-nomount", "KernelSU-Next-with-susfs-nomount")
 root_inputs = ("SukiSU Nova + SUSFS + NoMount + KPM (experimental)",
                "BakaSU + SUSFS + NoMount (experimental)", "KernelSU-Next + SUSFS + NoMount (experimental)")
@@ -19,7 +26,7 @@ def read_env(path):
     return dict(line.split("=", 1) for line in path.read_text().splitlines())
 
 
-def pack(package, target=None, gate=True, change_line=None, detector=True):
+def pack(package, target=None, gate=True, change_line=None, detector=True, corrupt_runtime=False):
     with zipfile.ZipFile(next(package.glob("*.zip")), "w") as archive:
         android = target or package.name.split("-A")[-1]
         root = package.name.split("-", 4)[4].rsplit("-A", 1)[0]
@@ -41,6 +48,7 @@ def pack(package, target=None, gate=True, change_line=None, detector=True):
         archive.writestr("META-INF/com/google/android/update-binary",
                          "slot" + detect + "do_devicecheck;\n" + (check if gate else "") + "ash anykernel.sh;\n")
         archive.write(package / "build-info.json", "build-info.json")
+        archive.writestr("performance.sh", b"changed" if corrupt_runtime else runtime_script(jobs[0]["performance"]))
         archive.write(next(package.glob("Image-*")), "Image")
 
 
@@ -81,7 +89,8 @@ fi
     git.chmod(0o755)
     calls = fixture / "calls"
     env["GITHUB_SHA"] = "a" * 40
-    plan_env = dict(env, INPUT_BUILD_PROFILE="SM8650 | OnePlus 12 | crDroid",
+    plan_env = dict(env, INPUT_PERFORMANCE_PROFILE="D - Balanced", INPUT_SWAPPINESS="80",
+                    INPUT_BUILD_PROFILE="SM8650 | OnePlus 12 | crDroid",
                     INPUT_CLANG_CHOICE="Recommended (auto-select based on branch)",
                     INPUT_BUILD_MODE="Full build and publish release", CALLS=str(calls),
                     MATRIX_KERNEL_BRANCHES=json.dumps(["16.0", "17.0"]),
@@ -99,6 +108,8 @@ fi
     assert all(source["lock"]["KERNEL_CLONE_DIR"] == "sm8650" for source in sources)
     pins = json.loads((scripts / "config/pins.json").read_text())
     for job in jobs:
+        assert job["performance"]["kernel"] == {"mglru": "Enable", "rcu_lazy": "Enable"}
+        assert job["performance"]["runtime"] == {"cpu_uclamp": "3", "swappiness": "80"}
         assert job["integrations"] == {
             "susfs_commit": pins["susfs"]["v24_commits"]["gki-android14-6.1"],
             "zeromount_patch_commit": "", "anykernel_commit": pins["anykernel"]["commit"],
@@ -221,6 +232,63 @@ printf '{"status":"%s","merge_base_commit":{"sha":"%s"}}' "$ANCESTRY" "$ANCESTOR
     pinned_plan(False, INPUT_KERNEL_BRANCH="Android 16 + 17 (crDroid batch)")
     pinned_plan(False, INPUT_OP12_A16_SOURCE_COMMITS=generic["INPUT_SOURCE_COMMITS"])
     pinned_plan(False, INPUT_SOURCE_COMMITS="3"*40)
+    # Reviewed ROM pairs may predate a branch rewrite. Resolve them without
+    # consulting today's tips, and check the same metadata in the build job.
+    catalog = json.loads((scripts / "config/rom-releases.json").read_text())
+    profiles = {p["profile_id"]: p for p in json.loads((scripts / "config/profiles.json").read_text())["profiles"]}
+    before = calls.read_bytes()
+    for release, entry in catalog.items():
+        assert re.fullmatch(r"crDroid-\d+\.\d+-\d{8}-[a-z0-9]+", release)
+        _, version, date, device = release.split("-")
+        datetime.datetime.strptime(date, "%Y%m%d")
+        profile = profiles[entry["profile"]]
+        assert entry["branch"] == {"12": "16.0", "13": "17.0"}[version.split(".")[0]]
+        assert re.fullmatch("[0-9a-f]{64}", entry["manifest_sha256"])
+        for field in ("kernel", "modules"):
+            assert re.fullmatch("[0-9a-f]{40}", entry[field])
+        assert device in profile["device_codenames"].split() and profile["kernel_source"] == "crdroidandroid"
+        if device != profile["device_codenames"]:
+            assert device in profile["device_names_by_codename"][device].split()
+
+    for release, devices in (
+        ("crDroid-13.1-20261130-salami", "salami OP591BL1 OP594DL1"),
+        ("crDroid-13.2-20261214-aston", "aston OP5D35L1"),
+        ("crDroid-12.14-20261119-benz", "benz OP5D3FL1 CPH2613"),
+        ("crDroid-12.12-20260915-waffle", "waffle OP5929L1 OP595DL1"),
+    ):
+        entry = catalog[release]
+        rom_env = dict(unified_base, INPUT_BUILD_PROFILE=profiles[entry["profile"]]["name"],
+                       INPUT_KERNEL_BRANCH=entry["branch"], INPUT_ROOT_SOLUTION="No root changes",
+                       INPUT_SOURCE_COMMITS=release)
+        output.unlink(missing_ok=True)
+        subprocess.run(["bash", str(scripts / "plan-build.sh")], env=rom_env, check=True)
+        job, = json.loads(read_env(output)["matrix"])["include"]
+        lock = job["lock"]
+        assert lock["ROM_RELEASE"] == release and lock["DEVICE_NAMES"] == devices
+        assert lock["DEVICE_CODENAMES"] == devices.split()[0]
+        assert (lock["KERNEL_COMMIT"], lock["MODULES_COMMIT"]) == (entry["kernel"], entry["modules"])
+        source_file.write_text("".join(f"{k}={v}\n" for k, v in lock.items()))
+        del rom_env["INPUT_SOURCE_COMMITS"]
+        rom_env.update(RESOLVED_SOURCE_FILE=str(source_file), GITHUB_ENV=str(fixture / "resolved"),
+                       GITHUB_STEP_SUMMARY=str(fixture / "summary"))
+        subprocess.run(["bash", str(scripts / "resolve-profile.sh")], env=rom_env, check=True)
+        resolved = read_env(fixture / "resolved")
+        assert all(resolved[k] == v for k, v in lock.items())
+        source_file.write_text(source_file.read_text().replace(entry["modules"], "e"*40))
+        result = subprocess.run(["bash", str(scripts / "resolve-profile.sh")], env=rom_env, capture_output=True)
+        assert result.returncode and b"do not match ROM release" in result.stdout
+
+    for invalid in (
+        dict(INPUT_SOURCE_COMMITS="crDroid-13.1-20000101-salami"),
+        dict(INPUT_SOURCE_COMMITS="crDroid-13.1-20261130-salami\nEXTRA=true"),
+        dict(INPUT_KERNEL_BRANCH="16.0"),
+        dict(INPUT_BUILD_PROFILE="SM8650 | OnePlus 12 | crDroid"),
+        dict(INPUT_KERNEL_BRANCH="Auto (recommended)"),
+        dict(INPUT_KERNEL_BRANCH="Android 16 + 17 (crDroid batch)"),
+        dict(INPUT_OP12_A16_SOURCE_COMMITS="3"*40 + " " + "4"*40),
+    ):
+        pinned_plan(False, **{"INPUT_SOURCE_COMMITS": "crDroid-13.1-20261130-salami", **invalid})
+    assert calls.read_bytes() == before
     names, diagnostics, caches, shared_caches = set(), set(), set(), set()
     for root in roots:
         for android in ("16", "17"):
@@ -247,13 +315,13 @@ printf '{"status":"%s","merge_base_commit":{"sha":"%s"}}' "$ANCESTRY" "$ANCESTOR
             stem = f"profile_{root}_111111111111_20261105_000000_A{android}"
             job = next(j for j in jobs if j["variant"] == f"{root}-A{android}")
             lock = job["lock"]
-            info = {**job["integrations"], "profile_id": env["PROFILE_ID"], "soc": "sm8650", "target": "OnePlus 12",
+            info = {**job["integrations"], "performance": job["performance"], "profile_id": env["PROFILE_ID"], "soc": "sm8650", "target": "OnePlus 12",
                     "device_codenames": ["waffle"], "accepted_device_ids": ["waffle", "OP5929L1", "OP595DL1"],
                     "branch": f"{android}.0", "modules_branch": f"{android}.0", "modules_commit": "2"*40,
                     "nomount_commit": "1"*40,
                     "kernelsu_commit": next(j["ksu_commit"] for j in jobs if j["ksu_type"] == root),
                     "builder_commit": env["GITHUB_SHA"], "clang": lock["CLANG_VERSION"],
-                    "rom_gki_module_compat": False, "supported_android_versions": android, "root_solution": root,
+                    "rom_release": "", "rom_gki_module_compat": False, "supported_android_versions": android, "root_solution": root,
                     "kernel_commit": "1" * 40, "android_batch_build": True}
             (package / "build-info.json").write_text(json.dumps(info))
             (package / f"Image-{stem}").write_bytes(b"same kernel source commit")
@@ -271,6 +339,10 @@ printf '{"status":"%s","merge_base_commit":{"sha":"%s"}}' "$ANCESTRY" "$ANCESTOR
     subprocess.run(["bash", str(scripts / "set-build-metadata.sh")], env=env, check=True)
     assert read_env(metadata)["ARTIFACT_NAME"] == f"kernel-package-123-1-{roots[-1]}"
     first_key = read_env(metadata)["CCACHE_KEY"]
+    metadata.unlink()
+    tuned_env = dict(env, PERFORMANCE_PLAN=json.dumps(jobs[0]["performance"]))
+    subprocess.run(["bash", str(scripts / "set-build-metadata.sh")], env=tuned_env, check=True)
+    assert read_env(metadata)["CCACHE_KEY"] != first_key
     metadata.unlink()
     env["GITHUB_RUN_ATTEMPT"] = "2"
     subprocess.run(["bash", str(scripts / "set-build-metadata.sh")], env=env, check=True)
@@ -350,13 +422,15 @@ printf '{"status":"%s","merge_base_commit":{"sha":"%s"}}' "$ANCESTRY" "$ANCESTOR
                      ("SLOT_SELECT=active;", "SLOT_SELECT=inactive;"), ("IS_SLOT_DEVICE=1", "IS_SLOT_DEVICE=0")):
         pack(newer, change_line=mutation)
         reject()
+    pack(newer, corrupt_runtime=True)
+    reject()
     pack(newer, detector=False)
     reject()
     manifest = newer / "build-info.json"
     saved = manifest.read_bytes()
-    for key in ("kernelsu_commit", "nomount_commit", "modules_commit", "kernel_commit", "builder_commit", "profile_id", "root_solution",
+    for key in ("rom_release", "kernelsu_commit", "nomount_commit", "modules_commit", "kernel_commit", "builder_commit", "profile_id", "root_solution",
                 "supported_android_versions", "accepted_device_ids", "anykernel_commit", "susfs_commit",
-                "zeromount_patch_commit", "kpm_enabled"):
+                "zeromount_patch_commit", "kpm_enabled", "performance"):
         manifest.write_text(json.dumps({**json.loads(saved), key: not json.loads(saved)[key] if key == "kpm_enabled" else "0" * 40}))
         pack(newer)
         reject()

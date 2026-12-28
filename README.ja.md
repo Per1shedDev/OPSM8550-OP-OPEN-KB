@@ -10,7 +10,7 @@
 Snapdragon 7 Gen 3（SM7550）、8 Gen 1（SM8450）、8 Gen 2（SM8550）、8 Gen 3（SM8650）を搭載した一部の OnePlus 端末向けに、GitHub Actions で GKI カーネルをビルドするパイプラインです。KernelSU-Next、BakaSU、SukiSU、FinaSU などの root 実装と、SUSFS / NoMount / ZeroMount アドオンを任意で組み込めます。カーネルとモジュールのソースはビルド時に上流リポジトリから取得され、正確なコミットに固定されます。各ビルドでは、端末チェック付きの AnyKernel3 ZIP、カーネル `Image`、ビルド情報、チェックサムが生成されます。
 
 > [!NOTE]
-> リポジトリ名の SM8550 は歴史的な経緯によるものです。現在は 4 つの SoC、14 の端末／ソース構成に対応しています。
+> リポジトリ名の SM8550 は歴史的な経緯によるものです。現在は 4 つの SoC、15 の端末／ソース構成に対応しています。
 
 > [!WARNING]
 > カスタムカーネルを書き込むと、端末が起動しなくなる可能性があります。ビルドが成功しても、お使いのファームウェア、地域版、ROM モジュールとの互換性は**保証されません**。復元可能な純正 `boot` イメージを必ず保管し、先に[書き込み前の確認](#書き込み前の確認)をお読みください。本プロジェクトの利用は自己責任でお願いします。
@@ -37,7 +37,7 @@ Snapdragon 7 Gen 3（SM7550）、8 Gen 1（SM8450）、8 Gen 2（SM8550）、8 G
 
 1. このリポジトリを **Fork** し、Fork 先の **Actions** タブでワークフローを有効にします。
 2. **Actions → Build OnePlus Kernel → Run workflow**（`build.yml`）を開きます。
-3. 次の 5 項目を選びます。
+3. 次の 6 項目を選びます。
 
 | 項目 | 選び方 |
 | --- | --- |
@@ -46,15 +46,33 @@ Snapdragon 7 Gen 3（SM7550）、8 Gen 1（SM8450）、8 Gen 2（SM8550）、8 G
 | **Root solution** | 既定の `No root changes` はソースをそのまま使います（一部のコミュニティソースには root が組み込み済みです）。root 実装を 1 つ選ぶか、3 種一括ビルドを選ぶこともできます。 |
 | **Root add-ons** | 既定は `None`。対応する root 実装には SUSFS / NoMount / ZeroMount を追加できます。無効な組み合わせは計画段階でエラーになります。 |
 | **Build mode** | 初回や上流の更新後は、まず `Patch/config validation only` を実行してください。ZIP が必要なときは `Full build (artifact only)` を選びます。 |
+| **Performance profile** | *実験的機能です。* 初回は既定の `Stock` のままにしてください。その後、[A 日常、B ゲーム、C 省電力、D バランス](docs/tuning.md) を試せます。 |
 
 4. 実行が終わったら、実行ページから `kernel-package-*` アーティファクト（保存期間 14 日）をダウンロードし、[書き込み前の確認](#書き込み前の確認)に進みます。
+5. 最も簡単な書き込み方法は、リカバリーから `adb sideload` で書き込むことです。端末で **Apply update → Apply from ADB** を選び、PC で `adb sideload <kernel-package>.zip` を実行します。
+6. Enjoy it！
 
 **例：** OnePlus 11 または 12R で crDroid 12（Android 16）を使っている場合は、`SM8550 | OnePlus 11 / 12R | crDroid` と `16.0` を選びます。crDroid 13（Android 17）なら `17.0` です。
 
 > [!NOTE]
 > crDroid 13 は Android 17 ベースで、対応するブランチは `17.0` です。Android のブランチ `13.0` と混同しないでください。
 
-メインのワークフローは推奨の Clang を自動で選び、厳格な GKI モジュールチェックを維持します。旧ブランチ、コンパイラの指定、ソースコミットの固定が必要な場合のみ [Advanced ワークフロー](#advanced-ワークフロー)を使ってください。
+メインのワークフローは推奨の Clang を自動で選び、厳格な GKI モジュールチェックを維持します。旧ブランチ、コンパイラの指定、ソースコミットの固定、または下記の追加パフォーマンス設定が必要な場合のみ [Advanced ワークフロー](#advanced-ワークフロー)を使ってください。
+
+### 任意：実験的なパフォーマンス調整
+
+`Stock` ビルドが端末で正常に起動・動作することを確認したら、**Build OnePlus Kernel (Advanced / Debug)**（`build-advanced.yml`）でさらに調整できます。A〜D プリセットに加えて、次の項目があります。
+
+| 項目 | 内容 |
+| --- | --- |
+| `Performance` プリセット | MGLRU 有効、Lazy RCU 無効、Full Clang LTO。手動適用の top-app 最小使用率 15% と swappiness 80 も含みます。 |
+| ビルド時の個別設定 | `mglru`、`rcu_lazy`、`debug_checks`、`lto`（Full / Thin）、`optimization`（O2 / O3）、`tcp_bbr`。カーネルに直接組み込まれます。 |
+| 手動のランタイム設定 | `cpu_uclamp`、`swappiness`、`zram`、`io_scheduler`。ZIP 内の任意の `performance.sh` に書き込まれます。インストーラーが実行することは**ありません**。root で自分で適用してください。 |
+
+各個別設定の既定値は `Preset`（選んだプリセットに従う）です。`Stock` を選ぶとその項目は上流の動作のまま、具体的な値を選ぶとプリセットを上書きします。
+
+> [!TIP]
+> 一度に変更する項目は 1 つにし、まず `Patch/config validation only` を実行してください。同じブランチ、root、ソースコミットの `Stock` ビルドと比較し、端末で計測してから日常利用に移ってください。LTO と O3 は、ビルド失敗や一部の処理での性能低下を最も起こしやすい設定です。各項目の詳細と端末での確認方法は [docs/tuning.md](docs/tuning.md)（英語）を参照してください。
 
 ## ビルドプロファイルの選び方
 
@@ -76,6 +94,9 @@ Snapdragon 7 Gen 3（SM7550）、8 Gen 1（SM8450）、8 Gen 2（SM8550）、8 G
 | OnePlus 12 | OxygenOS | `SM8650 \| OnePlus 12 \| OnePlus official` |
 | | LineageOS | `SM8650 \| OnePlus 12 \| LineageOS (recommended)` |
 | | crDroid | `SM8650 \| OnePlus 12 \| crDroid` |
+| | Resurrected Remix | `SM8650 \| OnePlus 12 \| Resurrected Remix` |
+
+OnePlus 12 で Resurrected Remix（Android 17）を使う場合は、**Auto (recommended)** または `rr-17.0` を選びます。OnePlus 11 の RR は別のカーネルを使用しており、対応するビルド構成はまだありません。
 
 各 ZIP が受け付ける端末 ID、ソースごとの注意点、ブランチのルールは [docs/devices.md](docs/devices.md) を参照してください。
 
@@ -95,7 +116,7 @@ Snapdragon 7 Gen 3（SM7550）、8 Gen 1（SM8450）、8 Gen 2（SM8550）、8 G
 | `Batch (SukiSU + BakaSU + KernelSU-Next)` | 🧪 | 🧪 | 🧪 | 🧪 | — |
 
 - **SUSFS** はアプリから root の痕跡を隠します。**NoMount** と **ZeroMount** はマウントの代わりに VFS パスをリダイレクトする仕組みで、両者を同時に有効にすることはありません。
-- **対応するマネージャーアプリを使ってください。** FinaSU には対応する v2.1.1 マネージャーが必要です。カーネルとマネージャーは同時に更新してください。
+- **対応するマネージャーアプリを使ってください。** FinaSU には対応する v2.2.1 マネージャーが必要です。カーネルとマネージャーは同時に更新してください。
 - 一括ビルドでは、選んだアドオンを付けて 3 つの root 実装ごとに 1 つずつビルドします。
 
 固定リビジョン、マネージャーとの対応、UAPI バージョン、root 実装ごとの詳細は [docs/root.md](docs/root.md) を参照してください。
@@ -131,10 +152,11 @@ Snapdragon 7 Gen 3（SM7550）、8 Gen 1（SM8450）、8 Gen 2（SM8550）、8 G
 | --- | --- |
 | 旧ブランチ | メインのワークフローに表示されない Android 12〜15 の旧ブランチ。 |
 | Clang の指定 | 特定の AOSP Clang を選びます。推奨と異なる場合は警告が表示されます。通常は **Recommended** のままにしてください。 |
-| `source_commits` | ビルドの再現用。ブランチを 1 つ明示的に選び、カーネルとモジュールのコミットを、40 桁小文字の SHA で空白区切りで入力します（カーネルが先）。全プロファイルで使えますが、自動ブランチと Android 2 バージョン一括ビルドでは使えません。 |
+| `source_commits` | ブランチを 1 つ指定し、[一覧](scripts/config/rom-releases.json)の crDroid ID（例 `crDroid-12.14-20261120-salami`）か、カーネルとモジュールの 40 桁の小文字 SHA を空白区切りで入力します（SHA は全プロファイル対応）。空欄の場合はブランチの最新コミットを使います。[詳細](docs/devices.md#reproducing-a-source-pair) |
 | `op12_a16_source_commits` | OnePlus 12 crDroid `16.0` 専用の旧形式の固定入力。2 つのコミット入力欄のうち、片方のみ入力してください。 |
 | `share_sources` | 複数 root の一括ビルドで、ブランチごとにソースを 1 回だけ取得します。準備ジョブが 1 つ増えるため、常用する前に所要時間を比較してください。 |
 | ROM GKI module compatibility | OnePlus 12 crDroid 専用。`rfkill.ko` が原因で Wi-Fi が読み込まれない問題への実験的な回避策です。モジュール保護が弱まり、ABI やファームウェアの差異は解消されません。 |
+| **Performance profile** | Advanced では `Performance` プリセットと [10 項目の個別設定](docs/tuning.md) も利用できます。 |
 
 ブランチのルール、ソースの固定、GKI 互換モードについては [docs/devices.md](docs/devices.md) を参照してください。
 
@@ -186,7 +208,7 @@ ZIP はビルドしたブランチの Android バージョンのみを受け付�
 <details>
 <summary><b>FinaSU マネージャーが「未インストール」と表示する</b></summary>
 
-[docs/root.md](docs/root.md#finasu) に記載されている対応の FinaSU v2.1.1 マネージャーをインストールし、カーネルとマネージャーを同時に更新してください。
+[docs/root.md](docs/root.md#finasu) に記載されている対応の FinaSU v2.2.1 マネージャーをインストールし、カーネルとマネージャーを同時に更新してください。
 </details>
 
 <details>
