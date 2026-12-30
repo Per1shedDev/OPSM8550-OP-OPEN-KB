@@ -85,3 +85,44 @@ jobs:
           echo "${ACTIONLINT_SHA256}  ${ARCHIVE}" | sha256sum --check
           tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP" actionlint
           "${RUNNER_TEMP}/actionlint" -color
+
+  oneplus-open-precompile:
+    name: OnePlus Open FinaSU pre-compilation (all four variants)
+    if: github.ref == 'refs/heads/upstream-sync'
+    needs: [lint, finasu-manager, finasu-features]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install validation dependencies
+        run: |
+          bash scripts/install-dependencies.sh \
+            bc bison build-essential ccache clang dwarves flex libdw-dev libelf-dev \
+            libssl-dev lld llvm patch rsync
+
+      - name: Record the live SUSFS head and reviewed FinaSU pin
+        run: |
+          set -euo pipefail
+          ref=gki-android14-5.15
+          repo="$(jq -er '.susfs.repo' scripts/config/pins.json)"
+          paired="$(jq -er --arg ref "$ref" '.finasu.susfs_commits[$ref]' scripts/config/pins.json)"
+          shared="$(jq -er --arg ref "$ref" '.susfs.v24_commits[$ref]' scripts/config/pins.json)"
+          head="$(timeout 30s git ls-remote --exit-code "$repo" "refs/heads/$ref" | cut -f1)" || head=unavailable
+          {
+            printf '### SUSFS source revisions (%s)\n' "$ref"
+            printf -- '- Live upstream head: `%s`\n- Shared reviewed pin: `%s`\n- FinaSU compatibility pin: `%s`\n' "$head" "$shared" "$paired"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Resolve latest crDroid sources once and check each FinaSU integration
+        env:
+          INPUT_BUILD_PROFILE: SM8550 | OnePlus Open | crDroid
+          INPUT_ROOT_SOLUTIONS: |
+            FinaSU (experimental)
+            FinaSU + SUSFS (experimental)
+            FinaSU + NoMount (experimental)
+            FinaSU + SUSFS + NoMount (experimental)
+        run: bash scripts/check-upstream-integrations.sh

@@ -68,15 +68,15 @@ version and publishes all six builds under that tag.
 
 ## FinaSU
 
-FinaSU is pinned to [`LyraVoid/FinaSU v2.1.1`](https://github.com/LyraVoid/FinaSU/releases/tag/v2.1.1),
-commit `19ab34b16668c09dc62a544b1d6f500712c61807`.
+FinaSU is pinned to [`LyraVoid/FinaSU v2.2.3`](https://github.com/LyraVoid/FinaSU/releases/tag/v2.2.3),
+commit `b044a4626e2877296747018138ed328c0006a7fa`.
 
 > [!IMPORTANT]
 > Install the matching official
-> [`FinaSU_v2.1.1_33448-release.apk`](https://github.com/LyraVoid/FinaSU/releases/download/v2.1.1/FinaSU_v2.1.1_33448-release.apk)
-> (SHA-256 `1a0df85ebddd94c90f4d610975e502913244cb980d0d2eb7d25c27282db29e96`)
-> and update the kernel and Manager together. Version 2.1.1 restores the
-> upstream UID policy and fastbootd ioctl numbers. The reported UAPI remains 7.
+> [`FinaSU_v2.2.3_33475-release.apk`](https://github.com/LyraVoid/FinaSU/releases/download/v2.2.3/FinaSU_v2.2.3_33475-release.apk)
+> (SHA-256 `8bc2cf2505a3f74cc3ae2b2c13b5c24ac88ef39070858888149109c790e8741c`)
+> and update the kernel and Manager together. Version 2.2.3 retains the corrected UID policy and fastbootd
+> ioctl numbers. The reported UAPI remains 7.
 
 **Build configuration.** All FinaSU presets enable the driver's KPROBES/EXT4
 dependencies, `CONFIG_KALLSYMS_ALL`, dynamic manager support, installed UAPI
@@ -86,7 +86,7 @@ blob, and full builds and packaging also check its bytes in the final Image. A
 guarded patch moves netisolate's 2064-byte empty cleanup policy from the kernel
 stack to read-only storage, preserving the cleanup order.
 
-**Manager certificate.** The verified v2.1.1 manager certificate
+**Manager certificate.** The pinned release signing certificate
 (`2d89b50a…5d448458`, 716 bytes, unchanged since v1.2.1) is supplied in the
 release signature slot. Both post-build verification and packaging check that
 the final Image contains this certificate hash; `build-info.json` records the
@@ -98,8 +98,15 @@ default certificate can boot but reject FinaSU Manager as not installed.
 SUSFS presets use FinaSU's Built-In-only **SUSFS Inline** backend and apply the
 kernel-side SUSFS v2.4.0 patch. FinaSU supplies the driver interface. Each
 pinned snapshot matches FinaSU's Kconfig and command dispatcher. These
-snapshots precede the `sus_path_uid_filter` command, which FinaSU v2.1.1 does
-not implement.
+snapshots precede the `sus_path_uid_filter` command, which the FinaSU built-in
+driver still does not implement. Keep the paired snapshots instead of blindly
+substituting the newer shared SUSFS pins.
+
+FinaSU v2.2.3 no longer calls the unavailable `susfs_is_fuse_dirent_sus_path`
+helper that caused a final kernel linker error with v2.2.2. The upstream
+v2.2.2 FUSE workaround is therefore superseded by v2.2.3 itself; the stack
+compatibility patch is still required. Preflight verifies references from the
+compiled driver as well as kernel-side hooks before a full build.
 
 | SUSFS target | Pinned commit |
 | --- | --- |
@@ -108,7 +115,7 @@ not implement.
 | `gki-android14-5.15` | `10751e3c83f6e63f886cd2af937fd0a34463824b` |
 | `gki-android14-6.1` | `69b8e734920b8f9ed885ab8d112969719698e242` |
 
-**NoMount.** The NoMount presets build FinaSU v2.1.1's vendored NoMount v2.4.0
+**NoMount.** The NoMount presets build FinaSU v2.2.3's vendored NoMount v2.4.1
 driver (API **24**) into the kernel with `CONFIG_NOMOUNT=y` and `CONFIG_KEYS=y`.
 The four source files are checked against their recorded SHA-256 values. This
 keeps the kernel's rule format aligned with the paired Manager/ksud; it does
@@ -121,6 +128,9 @@ KPM and ZeroMount are not included in the FinaSU presets. Upstream health
 includes combined SUSFS/NoMount driver object smoke builds on representative
 SM7550, SM8450, SM8550 crDroid, and SM8650 sources. Full kernel compilation and
 device boot still need validation before these presets can be considered stable.
+On `upstream-sync`, push validation also runs all four FinaSU source/config/
+ARM64 object smoke checks for the OnePlus Open crDroid profile, resolving the
+latest recommended kernel and modules branch once for the entire set.
 
 ## SukiSU (Nova / Ultra) and KPM
 

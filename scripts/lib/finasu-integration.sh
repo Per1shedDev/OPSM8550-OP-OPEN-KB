@@ -11,12 +11,22 @@ fi
 apply_finasu_compat() {
   parse_ksu_capabilities "${KSU_TYPE:-None}" || return 1
   [[ "$ROOT_FLAVOR" == finasu ]] || return 0
-  local patch_file
+  local patch_file path_hide
   if [[ "$(git -C "$KSU_REPO_DIR" rev-parse HEAD)" != "$FINASU_COMMIT" ]]; then
     echo "::error::FinaSU compatibility patch requires $FINASU_RELEASE ($FINASU_COMMIT)."
     return 1
   fi
-  patch_file="${_FINASU_INTEGRATION_LIB_DIR}/../patches/finasu-netisolate-stack.patch"
+  # v2.2.3 supersedes the builder's v2.2.2 FUSE compatibility hunk.
+  # Fail before compiling if the reviewed source unexpectedly reintroduces
+  # the unavailable SUSFS function, which otherwise fails at final link.
+  path_hide="$KSU_REPO_DIR/kernel/feature/path_hide.c"
+  if [[ ! -s "$path_hide" ]] ||
+     grep -Fq 'susfs_is_fuse_dirent_sus_path' "$path_hide" ||
+     ! grep -Fqx '#if defined(__aarch64__) && !defined(CONFIG_KSU_SUSFS_SUS_PATH)' "$path_hide"; then
+    echo '::error::FinaSU path backend differs from the v2.2.3 compatibility baseline.'
+    return 1
+  fi
+  patch_file="${_FINASU_INTEGRATION_LIB_DIR}/../patches/finasu-compat.patch"
   if ! git -C "$KSU_REPO_DIR" apply --reverse --check "$patch_file" 2>/dev/null; then
     git -C "$KSU_REPO_DIR" apply --check "$patch_file" || return 1
     git -C "$KSU_REPO_DIR" apply "$patch_file" || return 1
@@ -56,7 +66,7 @@ PY
 install_finasu_nomount() {
   local source_dir="$KSU_REPO_DIR/userspace/nomount/kernel/src"
   [[ "$(git -C "$KSU_REPO_DIR" rev-parse HEAD)" == "$FINASU_COMMIT" && "$NOMOUNT_COMMIT" == "$FINASU_COMMIT" ]] || return 1
-  # These are FinaSU's reviewed v2.4.0 sources, paired with the ksud wire ABI.
+  # These are FinaSU's reviewed v2.4.1 sources, paired with the ksud wire ABI.
   (
     cd "$source_dir" || exit 1
     printf '%s  %s\n' \

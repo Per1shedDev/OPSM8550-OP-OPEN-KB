@@ -111,6 +111,28 @@ EOF
   "${hook_cc[@]}" -c provider.c -o out/drivers/kernelsu/provider.o
   verify_susfs_hook_linkage >/dev/null \
     || fail "SUSFS hook validation rejected global definitions of the required hooks"
+
+  # Regression: toolchain compilation succeeded but the final link failed
+  # because the *driver* referenced a SUSFS helper absent from the kernel.
+  KSU_TYPE=FinaSU-with-susfs
+  mkdir -p out/kernel out/drivers/input
+  for object in out/fs/open.o out/fs/read_write.o out/fs/stat.o out/fs/namespace.o \
+    out/kernel/reboot.o out/kernel/sys.o out/drivers/input/input.o; do
+    printf '%s\n' 'static int empty;' | "${hook_cc[@]}" -x c -c - -o "$object"
+  done
+  cat > driver.c <<'EOF'
+extern void susfs_is_fuse_dirent_sus_path(void);
+void finasu_driver_caller(void) { susfs_is_fuse_dirent_sus_path(); }
+EOF
+  "${hook_cc[@]}" -c driver.c -o out/drivers/kernelsu/driver.o
+  if verify_susfs_hook_linkage > missing.log 2>&1; then
+    fail "FinaSU linkage accepted the unresolved driver-to-SUSFS reference"
+  fi
+  grep -Fxq susfs_is_fuse_dirent_sus_path missing.log || fail "FinaSU missing helper not reported"
+  printf '%s\n' 'void susfs_init(void) {}' 'void susfs_is_fuse_dirent_sus_path(void) {}' > susfs.c
+  "${hook_cc[@]}" -c susfs.c -o out/fs/susfs.o
+  verify_susfs_hook_linkage >/dev/null \
+    || fail "FinaSU linkage rejected a valid kernel provider"
 )
 
 # Certificate host-tool repair
